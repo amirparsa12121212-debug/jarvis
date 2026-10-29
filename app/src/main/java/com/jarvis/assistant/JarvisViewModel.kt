@@ -1,0 +1,163 @@
+package com.jarvis.assistant
+
+import android.Manifest
+import android.app.Application
+import android.content.pm.PackageManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class Msg(val role: String, val text: String)
+enum class Mode { IDLE, LISTENING, THINKING, SPEAKING }
+data class Pending(val kind: String, val title: String, val number: String, val body: String?)
+
+class JarvisViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = Memory(app)
+    private val actions = Actions(app)
+    private val prefs = app.getSharedPreferences("jarvis_prefs", 0)
+
+    var apiKey by mutableStateOf(prefs.getString("key", "") ?: "")
+    var model by mutableStateOf(prefs.getString("model", "claude-sonnet-5-5") ?: "claude-sonnet-5-5")
+    var lang by mutableStateOf(prefs.getString("lang", "fa-IR") ?: "fa-IR")
+    var voiceOn by mutableStateOf(prefs.getBoolean("voice", true))
+
+    val messages = MutableStateFlow(store.loadHistory())
+    val mode = MutableStateFlow(Mode.IDLE)
+    val error = MutableStateFlow("")
+    val pending = MutableStateFlow<Pending?>(null)
+
+    private val voice = VoiceIO(app, lang,
+        cbText = { send(it) },
+        cbError = { mode.value = Mode.IDLE; error.value = it })
+
+    fun saveSettings(key: String, m: String, l: String, v: Boolean) {
+        apiKey = key.trim(); model = m.trim(); lang = l.trim(); voiceOn = v
+        voice.lang = lang
+        prefs.edit().putString("key", apiKey).putString("model", model)
+            .putString("lang", lang).putBoolean("voice", voiceOn).apply()
+    }
+
+    fun clearMemory() { store.clear(); messages.value = emptyList() }
+
+    private fun addMsg(m: Msg) {
+        messages.value = messages.value + m
+        store.saveHistory(messages.value)
+    }
+
+    private fun system(): String {
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.ENGLISH).format(Date())
+        val facts = store.facts().joinToString("\n") { "- $it" }.ifBlank { "(هنوز چیزی ثبت نشده)" }
+        return """
+تو «جارویس» هستی، دستیار هوشمند، باهوش، مؤدب و کمی بامزه با لحن یک ندیمه‌ی انگلیسی‌وار. کاربر را «قربان» صدا بزن.
+پاسخ‌ها را به فارسی و کوتاه (حداکثر دو سه جمله) بده چون با صدا خوانده می‌شوند. از ایموجی، مارک‌داون و فهرست استفاده نکن.
+وقتی کاربر دستور تماس، پیام، باز کردن اپ، آلارم یا تایمر داد، حتماً از ابزار مربوطه استفاده کن و یک جمله‌ی کوتاه تأیید بگو.
+برای تماس و پیامک، اپ قبل از اجرا از کاربر تأیید می‌گیرد. هر چیز مهم درباره‌ی کاربر را با ابزار remember ذخیره کن.
+زمان فعلی: $now
+
+اطلاعات ذخیره‌شده درباره‌ی کاربر:
+$facts
+""".trimIndent()
+    }
+
+    private fun history() = messages.value.takeLast(30).dropWhile { it.role != "user" }
+
+    fun send(text: String) {
+        if (text.isBlank()) return
+        error.value = ""
+        addMsg(Msg("user", text.trim()))
+        mode.value = Mode.THINKING
+        viewModelScope.launch {
+            try {
+                val sys = system()
+                val h = history()
+                val reply = withContext(Dispatchers.IO) { Brain.ask(apiKey, model, sys, h) }
+                handle(reply)
+            } catch (e: Exception) {
+                mode.value = Mode.IDLE
+                error.value = e.message ?: "خطای ناشناخته"
+            }
+        }
+    }
+
+    private suspend fun handle(r: BrainReply) {
+        val ok = mutableListOf<String>()
+        val bad = mutableListOf<String>()
+        var confirm: Pending? = null
+        for (c in r.calls) {
+            val inp = c.input
+            try {
+                when (c.name) {
+                    "remember" -> store.addFact(inp.optString("fact"))
+                    "open_app" -> actions.openApp(inp.optString("app_name"), inp.optString("app_name_alt"))
+                        .let { if (it.first) ok += it.second else bad += it.second }
+                    "set_alarm" -> actions.setAlarm(inp.optInt("hour"), inp.optInt("minute"), inp.optString("label"))
+                        .let { if (it.first) ok += it.second else bad += it.second }
+                    "set_timer" -> actions.setTimer(inp.optInt("seconds"), inp.optString("label"))
+                        .let { if (it.first) ok += it.second else bad += it.second }
+                    "call_contact", "send_sms" -> {
+                        val name = inp.optString("name")
+                        val ct = withContext(Dispatchers.IO) { actions.findContact(name) }
+                        if (ct == null) bad += "مخاطب «$name» پیدا نشد."
+                        else confirm = if (c.name == "call_contact")
+                            Pending("call", "تماس با ${ct.name}", ct.number, null)
+                        else Pending("sms", "پیام به ${ct.name}", ct.number, inp.optString("message"))
+                    }
+                }
+            } catch (e: Exception) { bad += e.message ?: "خطا" }
+        }
+        var text = r.text.ifBlank { ok.joinToString(" ") }
+        if (confirm != null && text.isBlank()) text = "تأیید می‌کنید قربان؟"
+        if (bad.isNotEmpty()) text = (text + " " + bad.joinToString(" ")).trim()
+        if (text.isBlank()) text = "انجام شد."
+        pending.value = confirm
+        say(text)
+    }
+
+    private fun say(text: String) {
+        addMsg(Msg("assistant", text))
+        if (voiceOn) {
+            mode.value = Mode.SPEAKING
+            voice.speak(text) { if (mode.value == Mode.SPEAKING) mode.value = Mode.IDLE }
+        } else mode.value = Mode.IDLE
+    }
+
+    fun confirmPending() {
+        val p = pending.value ?: return
+        pending.value = null
+        val res = try {
+            if (p.kind == "call") actions.call(p.number) else actions.sms(p.number, p.body ?: "")
+        } catch (e: Exception) { false to (e.message ?: "خطا") }
+        if (!res.first || p.kind == "sms") say(res.second) else mode.value = Mode.IDLE
+    }
+
+    fun cancelPending() { pending.value = null; say("لغو شد.") }
+
+    fun startListening() {
+        val granted = getApplication<Application>()
+            .checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!granted) { error.value = "مجوز میکروفون داده نشده"; return }
+        error.value = ""
+        mode.value = Mode.LISTENING
+        voice.listen()
+    }
+
+    fun toggleListening() {
+        when (mode.value) {
+            Mode.LISTENING -> { voice.stopListening(); mode.value = Mode.IDLE }
+            Mode.SPEAKING -> { voice.stopSpeaking(); mode.value = Mode.IDLE }
+            Mode.THINKING -> {}
+            Mode.IDLE -> startListening()
+        }
+    }
+
+    override fun onCleared() { voice.destroy() }
+}
