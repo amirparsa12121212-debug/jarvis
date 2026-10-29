@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.AlarmClock
-import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.telephony.SmsManager
 
 data class Contact(val name: String, val number: String)
@@ -25,13 +25,13 @@ class Actions(private val ctx: Context) {
             name.trim(),
             name.trim().replace('ی', 'ي').replace('ک', 'ك'),
             name.trim().replace('ي', 'ی').replace('ك', 'ک')
-        ).distinct()
-        val P = ContactsContract.CommonDataKinds.Phone
-        for (v in variants) {
+        ).distinct()      
+       for (v in variants) {
             ctx.contentResolver.query(
-                P.CONTENT_URI, arrayOf(P.DISPLAY_NAME, P.NUMBER),
-                "${P.DISPLAY_NAME} LIKE ?", arrayOf("%$v%"), null
-            )?.use { c ->
+    Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER),
+    "${Phone.DISPLAY_NAME} LIKE ?", arrayOf("%$v%"),
+    null
+)?.use { c ->
                 if (c.moveToFirst()) return Contact(c.getString(0), c.getString(1))
             }
         }
@@ -39,7 +39,7 @@ class Actions(private val ctx: Context) {
     }
 
     fun call(number: String): Pair<Boolean, String> {
-        if (!granted(Manifest.permission.CALL_PHONE)) return false to "مجوز تماس داده نشده."
+      if (!granted(Manifest.permission.CALL_PHONE)) return false to "مجوز تماس داده نشده."
         val i = Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number)))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ctx.startActivity(i)
