@@ -60,6 +60,7 @@ class WakeService : Service() {
     private var pendingConfirm: Pending? = null
     private var orb: OrbView? = null
     private var wm: WindowManager? = null
+    private var muted = false
     private val restart = Runnable { startRec() }
     private val speakGuard = Runnable { if (speaking) { speaking = false; afterSpeech() } }
 
@@ -101,8 +102,19 @@ class WakeService : Service() {
         return START_STICKY
     }
 
-    fun pause() { paused = true; stopRec() }
+    fun pause() { paused = true; stopRec(); setMute(false) }
     fun resume() { paused = false; if (!speaking && !thinking) restartSoon(600) }
+
+    // ---------- بی‌صدا کردن بیپ میکروفون ----------
+    private fun setMute(on: Boolean) {
+        if (muted == on) return
+        muted = on
+        val am = getSystemService(AudioManager::class.java)
+        val d = if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
+        for (s in intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)) {
+            runCatching { am.adjustStreamVolume(s, d, 0) }
+        }
+    }
 
     // ---------- صدا ----------
     private fun setupVoice() {
@@ -130,8 +142,11 @@ class WakeService : Service() {
         speaking = true
         stopRec()
         armGuard()
-        val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u")
-        if (res != TextToSpeech.SUCCESS) { speaking = false; afterSpeech() }
+        main.postDelayed({
+            setMute(false)
+            val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u")
+            if (res != TextToSpeech.SUCCESS) { speaking = false; afterSpeech() }
+        }, 300)
     }
 
     private fun spoken(id: String?) {
@@ -180,6 +195,7 @@ class WakeService : Service() {
         if (paused || speaking || thinking) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) return
         runCatching { rec?.destroy() }
+        setMute(true)
         val r = SpeechRecognizer.createSpeechRecognizer(this)
         rec = r
         r.setRecognitionListener(listener)
@@ -288,7 +304,7 @@ class WakeService : Service() {
         pendingConfirm = null
         if (dpm.isAdminActive(cn)) {
             speak("چشم قربان. شب بخیر.")
-            main.postDelayed({ runCatching { dpm.lockNow() } }, 2500)
+            main.postDelayed({ runCatching { dpm.lockNow() } }, 2800)
         } else {
             speak("برای خاموش کردن صفحه، باید دسترسی مدیر دستگاه رو فعال کنی قربان.")
         }
@@ -390,6 +406,7 @@ $facts
     }
 
     override fun onDestroy() {
+        setMute(false)
         instance = null
         main.removeCallbacksAndMessages(null)
         scope.cancel()
