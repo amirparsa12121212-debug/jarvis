@@ -6,8 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.view.View
 
 class AvatarView(context: Context) : View(context) {
@@ -23,10 +21,11 @@ class AvatarView(context: Context) : View(context) {
             e.printStackTrace()
         }
         glowPaint.style = Paint.Style.STROKE
-        glowPaint.strokeWidth = 8f
+        glowPaint.strokeWidth = 10f
         glowPaint.color = Color.parseColor("#00E5FF")
         // افکت درخشش (Glow)
         glowPaint.setShadowLayer(15f, 0f, 0f, Color.parseColor("#00E5FF"))
+        // برای اینکه سایه (Shadow) درست کار کنه، نیاز به این تنظیمات سخت‌افزاری داریم
         setLayerType(LAYER_TYPE_SOFTWARE, glowPaint)
     }
 
@@ -47,11 +46,15 @@ class AvatarView(context: Context) : View(context) {
             val pulse = (System.currentTimeMillis() % 1000) / 1000f
             val alpha = (255 * (1f - pulse)).toInt()
             glowPaint.alpha = alpha
-            canvas.drawRoundRect(0f, 0f, w, h, 20f, 20f, glowPaint)
+            // رسم یک مستطیل با گوشه‌های گرد دور عکس
+            canvas.drawRoundRect(0f, 0f, w, h, 25f, 25f, glowPaint)
+            
+            // برای اینکه انیمیشن پالس ادامه پیدا کنه، مدام درخواست رسم مجدد می‌کنیم
+            invalidate()
         }
     }
 
-    // این تابع باعث میشه وقتی وضعیت تغییر می‌کنه (شروع/توقف صحبت)، عکس دوباره رسم بشه
+    // وقتی پنجره ظاهر میشه، یه بار درخواست رسم می‌فرستیم
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         invalidate()
