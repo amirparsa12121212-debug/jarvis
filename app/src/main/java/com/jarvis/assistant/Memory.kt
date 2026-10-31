@@ -1,37 +1,48 @@
 package com.jarvis.assistant
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
 class Memory(ctx: Context) {
-    private val p = ctx.getSharedPreferences("jarvis_mem", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = ctx.getSharedPreferences("jarvis_memory", Context.MODE_PRIVATE)
 
-    fun loadHistory(): List<Msg> {
-        val a = JSONArray(p.getString("hist", "[]"))
-        return (0 until a.length()).map {
-            val o = a.getJSONObject(it)
-            Msg(o.getString("r"), o.getString("t"))
+    fun saveHistory(msgs: List<Msg>) {
+        val arr = JSONArray()
+        for (m in msgs) {
+            arr.put(JSONObject().put("role", m.role).put("text", m.text))
         }
+        prefs.edit().putString("history", arr.toString()).apply()
     }
 
-    fun saveHistory(l: List<Msg>) {
-        val a = JSONArray()
-        l.takeLast(80).forEach { a.put(JSONObject().put("r", it.role).put("t", it.text)) }
-        p.edit().putString("hist", a.toString()).apply()
+    fun loadHistory(): List<Msg> {
+        val str = prefs.getString("history", "[]") ?: "[]"
+        val list = mutableListOf<Msg>()
+        try {
+            val arr = JSONArray(str)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(Msg(o.getString("role"), o.getString("text")))
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    fun addFact(fact: String) {
+        if (fact.isBlank()) return
+        val facts = facts().toMutableList()
+        facts.add(fact)
+        prefs.edit().putString("facts", facts.joinToString("\n")).apply()
     }
 
     fun facts(): List<String> {
-        val a = JSONArray(p.getString("facts", "[]"))
-        return (0 until a.length()).map { a.getString(it) }
+        val str = prefs.getString("facts", "") ?: ""
+        if (str.isBlank()) return emptyList()
+        return str.split("\n").filter { it.isNotBlank() }
     }
 
-    fun addFact(f: String) {
-        if (f.isBlank()) return
-        val a = JSONArray()
-        (facts() + f.trim()).takeLast(100).forEach { a.put(it) }
-        p.edit().putString("facts", a.toString()).apply()
+    fun clear() {
+        prefs.edit().clear().apply()
     }
-
-    fun clear() { p.edit().clear().apply() }
 }
