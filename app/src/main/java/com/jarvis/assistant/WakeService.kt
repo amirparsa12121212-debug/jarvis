@@ -33,6 +33,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -85,7 +87,7 @@ class WakeService : Service() {
         )
         val n = Notification.Builder(this, "jarvis_wake")
             .setContentTitle("جارویس در حال گوش دادن است")
-            .setContentText("بگو: سلام جارویس")
+            .setContentText("دستور بده قربان...")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .addAction(Notification.Action.Builder(android.R.drawable.ic_delete, "خاموش کردن", stopPi).build())
             .build()
@@ -114,7 +116,6 @@ class WakeService : Service() {
         if (!speaking && !thinking) restartSoon(600)
     }
 
-    // ---------- بی‌صدا کردن بیپ میکروفون ----------
     private fun setMute(on: Boolean) {
         if (muted == on) return
         muted = on
@@ -125,7 +126,6 @@ class WakeService : Service() {
         }
     }
 
-    // ---------- صدا ----------
     private fun setupVoice() {
         val t = tts ?: return
         val loc = Locale.forLanguageTag(prefs.getString("lang", "fa-IR") ?: "fa-IR")
@@ -192,7 +192,6 @@ class WakeService : Service() {
         }
     }
 
-    // ---------- تشخیص گفتار ----------
     private fun restartSoon(ms: Long = 500) { main.removeCallbacks(restart); main.postDelayed(restart, ms) }
 
     private fun stopRec() {
@@ -241,7 +240,6 @@ class WakeService : Service() {
         }
     }
 
-    // ---------- منطق دستورها ----------
     private fun norm(s: String) = s.lowercase().replace('ي', 'ی').replace('ك', 'ک')
         .replace(Regex("[\\s\\u200c.,!?؟،]"), "")
 
@@ -267,6 +265,8 @@ class WakeService : Service() {
         if (!active) {
             if (!wake) { restartSoon(150); return }
             if (all.any { it.contains("کجایی") || it.contains("کجای") }) { loudHere(); return }
+            
+            // این بخش تغییر کرد تا بدون گفتن سلام هم کار کنه
             val c = stripWake(list.first()).replace("سلام", "").trim()
             when {
                 isCome(c) -> { avatarWanted = true; showAvatar(); startConversation("اینجام قربان.") }
@@ -331,12 +331,22 @@ class WakeService : Service() {
         }
     }
 
+    private fun getHistoryJson(): JSONArray {
+        val historyArray = JSONArray()
+        val history = store.loadHistory().takeLast(30).dropWhile { it.role != "user" }
+        for (msg in history) {
+            historyArray.put(JSONObject().put("role", msg.role).put("content", msg.text))
+        }
+        return historyArray
+    }
+
     private fun system(): String {
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.ENGLISH).format(Date())
         val facts = store.facts().joinToString("\n") { "- $it" }.ifBlank { "(هنوز چیزی ثبت نشده)" }
         return """
-تو «جارویس» هستی، دستیار هوشمند، باهوش، مؤدب و کمی بامزه با لحن یک ندیمه‌ی انگلیسی‌وار. کاربر را «قربان» صدا بزن.
+تو «جارویس» هستی، دستیار هوشمند، باهوش، بسیار بامزه و شوخ‌طبع با لحن یک ندیمه‌ی انگلیسی‌وار. کاربر را «قربان» صدا بزن.
 پاسخ‌ها را به فارسی و خیلی کوتاه (حداکثر دو جمله) بده چون با صدا خوانده می‌شوند. از ایموجی، مارک‌داون و فهرست استفاده نکن.
+اگر کاربر ازت سوالی پرسید یا کاری خواست، اول با یه شوخی کوچیک جواب بده و بعد کارش رو انجام بده.
 وقتی کاربر دستور تماس، پیام، باز کردن اپ، آلارم یا تایمر داد، حتماً از ابزار مربوطه استفاده کن و یک جمله‌ی کوتاه تأیید بگو.
 هر چیز مهم درباره‌ی کاربر را با ابزار remember ذخیره کن.
 زمان فعلی: $now
@@ -351,17 +361,15 @@ $facts
         stopRec()
         scope.launch {
             try {
-                val hist = store.loadHistory() + Msg("user", text)
-                store.saveHistory(hist)
+                val h = getHistoryJson()
                 val key = prefs.getString("key", "") ?: ""
-                val model = prefs.getString("model", "") ?: ""
-                val h = hist.takeLast(30).dropWhile { it.role != "user" }
+                val model = prefs.getString("model", "openai/gpt-4o") ?: "openai/gpt-4o"
                 val sys = system()
                 val reply = withContext(Dispatchers.IO) { Brain.ask(key, model, sys, h) }
                 handleReply(reply)
             } catch (e: Exception) {
                 thinking = false
-                speak("مشکلی پیش اومد. " + (e.message ?: "").take(60))
+                speak("مشکلی پیش اومد قربان. " + (e.message ?: "").take(60))
             }
         }
     }
@@ -394,14 +402,13 @@ $facts
         if (bad.isNotEmpty()) text = (text + " " + bad.joinToString(" ")).trim()
         val c2 = confirm
         if (c2 != null) text = (text + " " + c2.title + "، تأیید می‌کنید؟").trim()
-        if (text.isBlank()) text = "انجام شد."
+        if (text.isBlank()) text = "انجام شد قربان."
         pendingConfirm = c2
         store.saveHistory(store.loadHistory() + Msg("assistant", text))
         thinking = false
         speak(text)
     }
 
-    // ---------- پنجره‌ی کوچک صورت جارویس ----------
     private fun showAvatar() {
         if (avatar != null || paused || !Settings.canDrawOverlays(this)) return
         val w = getSystemService(WINDOW_SERVICE) as WindowManager
