@@ -24,6 +24,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 class WakeService : Service() {
     companion object {
@@ -58,11 +60,14 @@ class WakeService : Service() {
     private var failCount = 0
     private var prevAlarmVol = -1
     private var pendingConfirm: Pending? = null
-    private var orb: OrbView? = null
+    private var avatar: AvatarView? = null
+    private var avatarWanted = false
     private var wm: WindowManager? = null
     private var muted = false
     private val restart = Runnable { startRec() }
-    private val speakGuard = Runnable { if (speaking) { speaking = false; afterSpeech() } }
+    private val speakGuard = Runnable {
+        if (speaking) { speaking = false; AvatarState.speaking = false; afterSpeech() }
+    }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -102,8 +107,12 @@ class WakeService : Service() {
         return START_STICKY
     }
 
-    fun pause() { paused = true; stopRec(); setMute(false) }
-    fun resume() { paused = false; if (!speaking && !thinking) restartSoon(600) }
+    fun pause() { paused = true; stopRec(); setMute(false); hideAvatar() }
+    fun resume() {
+        paused = false
+        if (avatarWanted) showAvatar()
+        if (!speaking && !thinking) restartSoon(600)
+    }
 
     // ---------- بی‌صدا کردن بیپ میکروفون ----------
     private fun setMute(on: Boolean) {
@@ -128,7 +137,7 @@ class WakeService : Service() {
             t.voices?.filter { it.locale.language == loc.language }?.maxByOrNull { it.quality }?.let { t.setVoice(it) }
         }
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) {}
+            override fun onStart(id: String?) { AvatarState.speaking = true }
             override fun onDone(id: String?) { main.post { spoken(id) } }
             @Deprecated("Deprecated in Java")
             override fun onError(id: String?) { main.post { spoken(id) } }
@@ -144,8 +153,9 @@ class WakeService : Service() {
         armGuard()
         main.postDelayed({
             setMute(false)
+            AvatarState.speaking = true
             val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u")
-            if (res != TextToSpeech.SUCCESS) { speaking = false; afterSpeech() }
+            if (res != TextToSpeech.SUCCESS) { speaking = false; AvatarState.speaking = false; afterSpeech() }
         }, 300)
     }
 
@@ -159,11 +169,12 @@ class WakeService : Service() {
         }
         main.removeCallbacks(speakGuard)
         speaking = false
+        AvatarState.speaking = false
         afterSpeech()
     }
 
     private fun afterSpeech() {
-        if (!active) hideOrb()
+        if (!avatarWanted) hideAvatar()
         restartSoon(300)
     }
 
@@ -242,6 +253,11 @@ class WakeService : Service() {
         return t
     }
 
+    private fun isCome(s: String) = norm(s).let { it.startsWith("بیا") && it.length <= 9 }
+    private fun isGo(s: String) = norm(s).let {
+        (it.startsWith("برو") || it.startsWith("ناپدید")) && it.length <= 10
+    }
+
     private fun handleHeard(list: List<String>) {
         val all = list.map { norm(it) }
         val wake = all.any { hasWake(it) }
@@ -251,13 +267,14 @@ class WakeService : Service() {
         if (!active) {
             if (!wake) { restartSoon(150); return }
             if (all.any { it.contains("کجایی") || it.contains("کجای") }) { loudHere(); return }
-            val greeted = all.any { it.contains("سلام") }
             val c = stripWake(list.first()).replace("سلام", "").trim()
-            if (c.length < 2) {
-                startConversation(if (greeted) "سلام قربان، در خدمتم." else "بله قربان؟")
-            } else {
-                startConversation(null)
-                processCommand(c)
+            when {
+                isCome(c) -> { avatarWanted = true; showAvatar(); startConversation("اینجام قربان.") }
+                isGo(c) -> { avatarWanted = false; speak("چشم قربان.") }
+                c.length < 2 -> startConversation(
+                    if (all.any { it.contains("سلام") }) "سلام قربان، در خدمتم." else "بله قربان؟"
+                )
+                else -> { startConversation(null); processCommand(c) }
             }
             return
         }
@@ -266,6 +283,9 @@ class WakeService : Service() {
         if (all.any { it.contains("پایانمکالمه") || it.contains("پایانگفتگو") || it.contains("قطعمکالمه") }) {
             endConversation(null); return
         }
+        val cmd = stripWake(list.first()).trim()
+        if (isCome(cmd)) { avatarWanted = true; showAvatar(); speak("اینجام قربان."); return }
+        if (isGo(cmd)) { avatarWanted = false; active = false; pendingConfirm = null; speak("چشم قربان."); return }
         val p = pendingConfirm
         if (p != null) { answerConfirm(p, all); return }
         processCommand(list.first())
@@ -275,12 +295,12 @@ class WakeService : Service() {
         active = true
         failCount = 0
         pendingConfirm = null
-        showOrb()
         if (greet != null) speak(greet) else stopRec()
     }
 
     private fun endConversation(msg: String?) {
         active = false
+        avatarWanted = false
         pendingConfirm = null
         speak(msg ?: "به امید دیدار قربان.")
     }
@@ -293,7 +313,7 @@ class WakeService : Service() {
         val res = try {
             if (p.kind == "call") actions.call(p.number) else actions.sms(p.number, p.body ?: "")
         } catch (e: Exception) { false to (e.message ?: "خطا") }
-        if (p.kind == "call" && res.first) active = false
+        if (p.kind == "call" && res.first) { active = false; avatarWanted = false }
         speak(res.second)
     }
 
@@ -301,6 +321,7 @@ class WakeService : Service() {
         val dpm = getSystemService(DevicePolicyManager::class.java)
         val cn = ComponentName(this, AdminReceiver::class.java)
         active = false
+        avatarWanted = false
         pendingConfirm = null
         if (dpm.isAdminActive(cn)) {
             speak("چشم قربان. شب بخیر.")
@@ -380,39 +401,56 @@ $facts
         speak(text)
     }
 
-    // ---------- دکمه شناور ----------
-    private fun showOrb() {
-        if (orb != null || !Settings.canDrawOverlays(this)) return
+    // ---------- پنجره‌ی کوچک صورت جارویس ----------
+    private fun showAvatar() {
+        if (avatar != null || paused || !Settings.canDrawOverlays(this)) return
         val w = getSystemService(WINDOW_SERVICE) as WindowManager
         wm = w
-        val size = (72 * resources.displayMetrics.density).toInt()
+        val d = resources.displayMetrics.density
         val lp = WindowManager.LayoutParams(
-            size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            (140 * d).toInt(), (187 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 16; y = 300 }
-        val v = OrbView(this)
-        v.setOnClickListener {
-            startActivity(Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = (16 * d).toInt(); y = (200 * d).toInt() }
+        val v = AvatarView(this)
+        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
+        v.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false; true }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (e.rawX - sx).toInt(); val dy = (e.rawY - sy).toInt()
+                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
+                    if (moved) { lp.x = ox + dx; lp.y = oy + dy; w.updateViewLayout(v, lp) }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    )
+                    true
+                }
+                else -> false
+            }
         }
         w.addView(v, lp)
-        orb = v
+        avatar = v
     }
 
-    private fun hideOrb() {
-        orb?.let { runCatching { wm?.removeView(it) } }
-        orb = null
+    private fun hideAvatar() {
+        avatar?.let { runCatching { wm?.removeView(it) } }
+        avatar = null
     }
 
     override fun onDestroy() {
         setMute(false)
+        AvatarState.speaking = false
         instance = null
         main.removeCallbacksAndMessages(null)
         scope.cancel()
         runCatching { rec?.destroy() }
         runCatching { tts?.shutdown() }
-        hideOrb()
+        hideAvatar()
         super.onDestroy()
     }
 }
