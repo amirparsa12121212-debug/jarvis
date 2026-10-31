@@ -1,97 +1,134 @@
 package com.jarvis.assistant
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.AlarmClock
-import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract
+import android.provider.Settings
+import android.bluetooth.BluetoothAdapter
+import android.net.wifi.WifiManager
 import android.telephony.SmsManager
-
-data class Contact(val name: String, val number: String)
+import android.app.Activity
 
 class Actions(private val ctx: Context) {
 
-    private fun norm(s: String) = s.lowercase().trim()
-        .replace('ي', 'ی').replace('ك', 'ک').replace(" ", "").replace("‌", "")
+    fun openApp(name: String, alt: String = ""): Pair<Boolean, String> {
+        val pm = ctx.packageManager
+        val packages = pm.getInstalledApplications(0)
+        val target = packages.find {
+            val label = pm.getApplicationLabel(it).toString().lowercase()
+            label.contains(name.lowercase()) || (alt.isNotBlank() && label.contains(alt.lowercase()))
+        }
+        return if (target != null) {
+            val intent = pm.getLaunchIntentForPackage(target.packageName)
+            if (intent != null) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(intent)
+                true to "برنامه ${pm.getApplicationLabel(target)} باز شد."
+            } else false to "برنامه پیدا شد ولی قابل باز شدن نیست."
+        } else false to "برنامه‌ای با این اسم پیدا نکردم."
+    }
 
-    private fun granted(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+    fun setAlarm(hour: Int, minute: Int, label: String = ""): Pair<Boolean, String> {
+        return try {
+            val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(AlarmClock.EXTRA_HOUR, hour)
+                putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+            true to "آلارم برای ساعت $hour:$minute تنظیم شد."
+        } catch (e: Exception) { false to "خطا در تنظیم آلارم." }
+    }
+
+    fun setTimer(seconds: Int, label: String = ""): Pair<Boolean, String> {
+        return try {
+            val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+            true to "تایمر $seconds ثانیه‌ای تنظیم شد."
+        } catch (e: Exception) { false to "خطا در تنظیم تایمر." }
+    }
+
+    fun toggleWifi(enable: Boolean): Pair<Boolean, String> {
+        return try {
+            val wifiManager = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            wifiManager.isWifiEnabled = enable
+            true to if (enable) "وای‌فای روشن شد." else "وای‌فای خاموش شد."
+        } catch (e: Exception) {
+            false to "برای کنترل وای‌فای، باید تنظیمات رو دستی باز کنی."
+        }
+    }
+
+    fun toggleBluetooth(enable: Boolean): Pair<Boolean, String> {
+        return try {
+            val bluetoothAdapter = BluetoothAdapter.getDefaultAdapter()
+            if (bluetoothAdapter == null) return false to "بلوتوث در دسترس نیست."
+            @Suppress("DEPRECATION")
+            if (enable) bluetoothAdapter.enable() else bluetoothAdapter.disable()
+            true to if (enable) "بلوتوث روشن شد." else "بلوتوث خاموش شد."
+        } catch (e: Exception) {
+            false to "برای کنترل بلوتوث، باید تنظیمات رو دستی باز کنی."
+        }
+    }
+
+    fun setBrightness(level: Int): Pair<Boolean, String> {
+        return try {
+            val resolver = ctx.contentResolver
+            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, level)
+            true to "روشنایی صفحه تغییر کرد."
+        } catch (e: Exception) {
+            false to "اجازه تغییر روشنایی داده نشده."
+        }
+    }
 
     fun findContact(name: String): Contact? {
-        if (!granted(Manifest.permission.READ_CONTACTS)) throw Exception("مجوز مخاطبین داده نشده")
-        val variants = listOf(
-            name.trim(),
-            name.trim().replace('ی', 'ي').replace('ک', 'ك'),
-            name.trim().replace('ي', 'ی').replace('ك', 'ک')
-        ).distinct()      
-       for (v in variants) {
-            ctx.contentResolver.query(
-    Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER),
-    "${Phone.DISPLAY_NAME} LIKE ?", arrayOf("%$v%"),
-    null
-)?.use { c ->
-                if (c.moveToFirst()) return Contact(c.getString(0), c.getString(1))
+        val resolver = ctx.contentResolver
+        val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        val cursor = resolver.query(uri, projection, null, null, null)
+        cursor?.use {
+            while (it.moveToNext()) {
+                val displayName = it.getString(0)
+                val number = it.getString(1)
+                if (displayName.contains(name, ignoreCase = true)) {
+                    return Contact(displayName, number)
+                }
             }
         }
         return null
     }
 
     fun call(number: String): Pair<Boolean, String> {
-      if (!granted(Manifest.permission.CALL_PHONE)) return false to "مجوز تماس داده نشده."
-        val i = Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number)))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(i)
-        return true to "در حال تماس."
+        return try {
+            val intent = Intent(Intent.ACTION_CALL).apply {
+                data = Uri.parse("tel:$number")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+            true to "در حال تماس..."
+        } catch (e: Exception) { false to "خطا در تماس." }
     }
 
-    fun sms(number: String, body: String): Pair<Boolean, String> {
-        if (!granted(Manifest.permission.SEND_SMS)) return false to "مجوز ارسال پیامک داده نشده."
-        @Suppress("DEPRECATION")
-        val sm = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
-        sm.sendMultipartTextMessage(number, null, sm.divideMessage(body), null, null)
-        return true to "پیام ارسال شد."
-    }
-
-    fun openApp(vararg names: String): Pair<Boolean, String> {
-        val pm = ctx.packageManager
-        val apps = pm.queryIntentActivities(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
-        )
-        for (n in names.filter { it.isNotBlank() }) {
-            val q = norm(n)
-            val m = apps.firstOrNull { norm(it.loadLabel(pm).toString()).contains(q) }
-                ?: apps.firstOrNull { val l = norm(it.loadLabel(pm).toString()); l.isNotEmpty() && q.contains(l) }
-                ?: continue
-            val li = pm.getLaunchIntentForPackage(m.activityInfo.packageName) ?: continue
-            li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(li)
-            return true to "${m.loadLabel(pm)} باز شد."
-        }
-        return false to "اپ «${names.firstOrNull() ?: ""}» پیدا نشد."
-    }
-
-    fun setAlarm(hour: Int, minute: Int, label: String): Pair<Boolean, String> {
-        val i = Intent(AlarmClock.ACTION_SET_ALARM).apply {
-            putExtra(AlarmClock.EXTRA_HOUR, hour)
-            putExtra(AlarmClock.EXTRA_MINUTES, minute)
-            putExtra(AlarmClock.EXTRA_MESSAGE, label)
-            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        ctx.startActivity(i)
-        return true to "آلارم ساعت %d:%02d تنظیم شد.".format(hour, minute)
-    }
-
-    fun setTimer(seconds: Int, label: String): Pair<Boolean, String> {
-        val i = Intent(AlarmClock.ACTION_SET_TIMER).apply {
-            putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-            putExtra(AlarmClock.EXTRA_MESSAGE, label)
-            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        ctx.startActivity(i)
-        return true to "تایمر ${seconds / 60} دقیقه و ${seconds % 60} ثانیه تنظیم شد."
+    fun sms(number: String, text: String): Pair<Boolean, String> {
+        return try {
+            val smsManager = SmsManager.getDefault()
+            smsManager.sendTextMessage(number, null, text, null, null)
+            true to "پیامک ارسال شد."
+        } catch (e: Exception) { false to "خطا در ارسال پیامک." }
     }
 }
+
+data class Contact(val name: String, val number: String)
