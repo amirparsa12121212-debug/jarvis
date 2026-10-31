@@ -7,15 +7,19 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.view.View
+import kotlin.random.Random
 
 class AvatarView(context: Context) : View(context) {
-    private var face: Bitmap? = null
+    private var faceOpen: Bitmap? = null   // عکس با دهن باز
+    private var faceClosed: Bitmap? = null // عکس با دهن بسته
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init {
         try {
-            face = BitmapFactory.decodeResource(resources, R.drawable.jarvis_face)
+            // لود کردن هر دو عکس
+            faceOpen = BitmapFactory.decodeResource(resources, R.drawable.jarvis_face)
+            faceClosed = BitmapFactory.decodeResource(resources, R.drawable.jarvis_face_closed)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -32,17 +36,28 @@ class AvatarView(context: Context) : View(context) {
         val w = width.toFloat()
         val h = height.toFloat()
 
-        face?.let { bmp ->
+        // انتخاب عکس بر اساس وضعیت صحبت کردن
+        val bmpToDraw = if (AvatarState.speaking) {
+            // برای اینکه حس طبیعی بودن بده، تصادفی بین باز و بسته سوییچ میکنیم
+            if (Random.nextBoolean()) faceOpen ?: faceClosed else faceClosed ?: faceOpen
+        } else {
+            faceClosed ?: faceOpen
+        }
+
+        bmpToDraw?.let { bmp ->
             val scaled = Bitmap.createScaledBitmap(bmp, width, height, true)
             canvas.drawBitmap(scaled, 0f, 0f, paint)
         }
 
+        // افکت نوری هنگام صحبت
         if (AvatarState.speaking) {
             val pulse = (System.currentTimeMillis() % 800) / 800f
             val alpha = (255 * (1f - pulse)).toInt()
             glowPaint.alpha = alpha
             canvas.drawRoundRect(0f, 0f, w, h, 30f, 30f, glowPaint)
-            invalidate()
+            
+            // برای اینکه انیمیشن لب‌ها سریع عوض بشه، مدام درخواست رسم مجدد می‌کنیم
+            postInvalidateDelayed(80) 
         }
     }
 
