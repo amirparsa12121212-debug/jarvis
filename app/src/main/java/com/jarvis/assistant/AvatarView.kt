@@ -15,17 +15,14 @@ class AvatarView(context: Context) : View(context) {
 
     init {
         try {
-            // لود کردن عکسی که توی پوشه drawable گذاشتیم
             face = BitmapFactory.decodeResource(resources, R.drawable.jarvis_face)
         } catch (e: Exception) {
             e.printStackTrace()
         }
         glowPaint.style = Paint.Style.STROKE
-        glowPaint.strokeWidth = 10f
+        glowPaint.strokeWidth = 12f
         glowPaint.color = Color.parseColor("#00E5FF")
-        // افکت درخشش (Glow)
-        glowPaint.setShadowLayer(15f, 0f, 0f, Color.parseColor("#00E5FF"))
-        // برای اینکه سایه (Shadow) درست کار کنه، نیاز به این تنظیمات سخت‌افزاری داریم
+        glowPaint.setShadowLayer(20f, 0f, 0f, Color.parseColor("#00E5FF"))
         setLayerType(LAYER_TYPE_SOFTWARE, glowPaint)
     }
 
@@ -35,26 +32,20 @@ class AvatarView(context: Context) : View(context) {
         val w = width.toFloat()
         val h = height.toFloat()
 
-        // اگر عکس لود شده بود، اون رو با اندازه کل ویو رسم کن
         face?.let { bmp ->
             val scaled = Bitmap.createScaledBitmap(bmp, width, height, true)
             canvas.drawBitmap(scaled, 0f, 0f, paint)
         }
 
-        // اگر جارویس داره حرف می‌زنه، یه افکت پالس نوری دورش بکش
         if (AvatarState.speaking) {
-            val pulse = (System.currentTimeMillis() % 1000) / 1000f
+            val pulse = (System.currentTimeMillis() % 800) / 800f
             val alpha = (255 * (1f - pulse)).toInt()
             glowPaint.alpha = alpha
-            // رسم یک مستطیل با گوشه‌های گرد دور عکس
-            canvas.drawRoundRect(0f, 0f, w, h, 25f, 25f, glowPaint)
-            
-            // برای اینکه انیمیشن پالس ادامه پیدا کنه، مدام درخواست رسم مجدد می‌کنیم
+            canvas.drawRoundRect(0f, 0f, w, h, 30f, 30f, glowPaint)
             invalidate()
         }
     }
 
-    // وقتی پنجره ظاهر میشه، یه بار درخواست رسم می‌فرستیم
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         invalidate()
