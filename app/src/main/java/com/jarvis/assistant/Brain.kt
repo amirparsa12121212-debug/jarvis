@@ -10,76 +10,74 @@ data class BrainReply(val text: String, val calls: List<ToolCall>)
 
 object Brain {
     private fun s(d: String) = JSONObject().put("type", "string").put("description", d)
-    private fun n(d: String) = JSONObject().put("type", "integer").put("description", d)
-    private fun fn(name: String, desc: String, props: JSONObject, req: List<String>) =
-        JSONObject().put("type", "function").put(
-            "function",
-            JSONObject().put("name", name).put("description", desc).put(
-                "parameters",
-                JSONObject().put("type", "object").put("properties", props).put("required", JSONArray(req))
-            )
-        )
+    private fun n(d: String) = JSONObject().put("type", "number").put("description", d)
+
+    private fun tool(name: String, desc: String, props: JSONObject, req: List<String> = emptyList()) =
+        JSONObject().put("type", "function")
+            .put("function", JSONObject().put("name", name).put("description", desc)
+                .put("parameters", JSONObject().put("type", "object").put("properties", props).put("required", JSONArray(req))))
 
     private fun tools() = JSONArray()
-        .put(fn("call_contact", "تماس تلفنی با یکی از مخاطبین کاربر",
-            JSONObject().put("name", s("نام مخاطب همان‌طور که کاربر گفت")), listOf("name")))
-        .put(fn("send_sms", "ارسال پیامک به یکی از مخاطبین",
-            JSONObject().put("name", s("نام مخاطب")).put("message", s("متن پیام")), listOf("name", "message")))
-        .put(fn("open_app", "باز کردن یک اپلیکیشن روی گوشی",
-            JSONObject().put("app_name", s("نام اپ به فارسی همان‌طور که کاربر گفت"))
-                .put("app_name_alt", s("نام انگلیسی اپ، مثلا telegram یا camera")), listOf("app_name")))
-        .put(fn("set_alarm", "تنظیم آلارم برای یک ساعت مشخص (فرمت ۲۴ ساعته)",
-            JSONObject().put("hour", n("ساعت ۰ تا ۲۳")).put("minute", n("دقیقه ۰ تا ۵۹")).put("label", s("برچسب اختیاری")),
-            listOf("hour", "minute")))
-        .put(fn("set_timer", "تنظیم تایمر شمارش معکوس",
-            JSONObject().put("seconds", n("مدت تایمر به ثانیه")).put("label", s("برچسب اختیاری")), listOf("seconds")))
-        .put(fn("remember", "ذخیره یک واقعیت مهم درباره کاربر برای همیشه (اسم، علایق، ترجیحات)",
-            JSONObject().put("fact", s("جمله کوتاه")), listOf("fact")))
+        .put(tool("call_contact", "تماس با یکی از مخاطبین", JSONObject().put("name", s("نام مخاطب")), listOf("name")))
+        .put(tool("send_sms", "ارسال پیامک", JSONObject().put("name", s("نام مخاطب")).put("text", s("متن پیام")), listOf("name", "text")))
+        .put(tool("open_app", "باز کردن اپلیکیشن", JSONObject().put("app_name", s("نام اپ")), listOf("app_name")))
+        .put(tool("set_alarm", "تنظیم ساعت", JSONObject().put("hour", n("ساعت")).put("minute", n("دقیقه")), listOf("hour", "minute")))
+        .put(tool("set_timer", "تایمر معکوس", JSONObject().put("seconds", n("ثانیه")), listOf("seconds")))
 
-    fun ask(apiKey: String, model: String, system: String, history: List<Msg>): BrainReply {
-        if (apiKey.isBlank()) throw Exception("کلید API وارد نشده. از تنظیمات وارد کن.")
-        // اگر اسم مدل از نوع OpenRouter نبود (بدون /)، روتر رایگان استفاده می‌شود
-        val m = if (model.contains("/")) model.trim() else "openrouter/free"
+    fun ask(apiKey: String, model: String, system: String, history: JSONArray): BrainReply {
+        if (apiKey.isBlank()) throw Exception("کلید API وارد نشده است.")
+        
+        val url = URL("https://openrouter.ai/api/v1/chat/completions")
+        val conn = url.openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 20000
+        conn.readTimeout = 20000
+        conn.doOutput = true
+        
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
+        
+        val body = JSONObject()
+            .put("model", model)
+            .put("messages", history)
+            .put("tools", tools())
+            .put("tool_choice", "auto")
 
-        val msgs = JSONArray()
-        msgs.put(JSONObject().put("role", "system").put("content", system))
-        history.forEach { msgs.put(JSONObject().put("role", it.role).put("content", it.text)) }
+        val outputStream = conn.outputStream
+        outputStream.write(body.toString().toByteArray(Charsets.UTF_8))
+        outputStream.flush()
+        outputStream.close()
 
-        val body = JSONObject().put("model", m).put("max_tokens", 1024)
-            .put("messages", msgs).put("tools", tools())
-
-        val conn = (URL("https://openrouter.ai/api/v1/chat/completions").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
-            setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Authorization", "Bearer " + apiKey.trim())
-            setRequestProperty("X-Title", "Jarvis")
-        }
-        conn.outputStream.use { it.write(body.toString().toByteArray()) }
-        val code = conn.responseCode
-        val resp = (if (code in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream))
-            .bufferedReader().use { it.readText() }
-        if (code !in 200..299) {
-            val msg = runCatching { JSONObject(resp).getJSONObject("error").getString("message") }.getOrDefault(resp.take(200))
-            throw Exception("API $code: $msg")
+        val responseCode = conn.responseCode
+        if (responseCode != 200) {
+            val errorStream = conn.errorStream?.bufferedReader()?.use { it.readText() }
+            throw Exception("خطای سرور ($responseCode): $errorStream")
         }
 
-        val root = JSONObject(resp)
-        val err = root.optJSONObject("error")
-        if (err != null) throw Exception(err.optString("message", "خطای OpenRouter"))
-        val choices = root.optJSONArray("choices")
-        if (choices == null || choices.length() == 0) throw Exception("پاسخی از مدل نیامد، دوباره امتحان کن.")
-        val msg = choices.getJSONObject(0).getJSONObject("message")
-        val text = if (msg.isNull("content")) "" else msg.getString("content")
+        val response = conn.inputStream.bufferedReader().use { it.readText() }
+        val jsonResponse = JSONObject(response)
+        val message = jsonResponse.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+        
+        val replyText = message.optString("content", "")
         val calls = mutableListOf<ToolCall>()
-        val tc = msg.optJSONArray("tool_calls")
-        if (tc != null) {
-            for (i in 0 until tc.length()) {
-                val f = tc.getJSONObject(i).getJSONObject("function")
-                val args = runCatching { JSONObject(f.optString("arguments", "{}").ifBlank { "{}" }) }
-                    .getOrDefault(JSONObject())
-                calls += ToolCall(f.getString("name"), args)
+        
+        if (message.has("tool_calls")) {
+            val toolCallsArray = message.getJSONArray("tool_calls")
+            for (i in 0 until toolCallsArray.length()) {
+                val call = toolCallsArray.getJSONObject(i)
+                val function = call.getJSONObject("function")
+                calls.add(ToolCall(function.getString("name"), JSONObject(function.getString("arguments"))))
             }
         }
-        return BrainReply(text.trim(), calls)
+        
+        return BrainReply(replyText, calls)
+    }
+    
+    // این بخش شخصیت جارویس را تعریف می‌کند
+    fun getSystemPrompt(): String {
+        return "تو جارویس هستی، دستیار هوش مصنوعی امیرپارسا. تو بسیار بامزه، شوخ‌طبع و صمیمی هستی. " +
+               "همیشه با لحنی دوستانه و کمی طنز جواب بده. از کلمات محاوره‌ای استفاده کن. " +
+               "اگر کاربر ازت سوالی پرسید یا کاری خواست، اول با یه شوخی کوچیک جواب بده و بعد کارش رو انجام بده. " +
+               "تو به امیرپارسا وفادار هستی و فقط به حرف اون گوش می‌دی."
     }
 }
