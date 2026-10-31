@@ -1,5 +1,12 @@
 package com.jarvis.assistant
 
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import android.provider.MediaStore
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -19,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -26,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.ByteArrayOutputStream
 
 val Cyan = Color(0xFF00E5FF)
 val Bg = Color(0xFF02070D)
@@ -48,6 +57,7 @@ fun JarvisApp(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () -> 
 
 @Composable
 fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () -> Unit) {
+    val context = LocalContext.current
     val msgs by vm.messages.collectAsState()
     val mode by vm.mode.collectAsState()
     val err by vm.error.collectAsState()
@@ -56,6 +66,16 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
     var showSettings by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) listState.animateScrollToItem(msgs.size - 1) }
+
+    // لانچر دوربین
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            val stream = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 70, stream)
+            val base64Image = Base64.encodeToString(stream.toByteArray(), Base64.DEFAULT)
+            vm.sendImage(base64Image)
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -83,11 +103,22 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
             Modifier.weight(1f).padding(horizontal = 12.dp), state = listState,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) { items(msgs) { Bubble(it) } }
+        
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("به جارویس بگو…") }, singleLine = true
             )
+            // دکمه دوربین (جدید)
+            Button(onClick = { 
+                val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    cameraLauncher.launch(null)
+                } else {
+                    vm.error.value = "دوربین در دسترس نیست"
+                }
+            }) { Text("📷") }
+            
             Button(onClick = { vm.send(input); input = "" }) { Text("➤") }
             Button(onClick = { vm.toggleListening() }) { Text("🎤") }
         }
@@ -130,7 +161,7 @@ fun SettingsDialog(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: (
         title = { Text("تنظیمات") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(key, { key = it }, label = { Text("Anthropic API Key") },
+                OutlinedTextField(key, { key = it }, label = { Text("API Key (OpenRouter)") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
                 OutlinedTextField(model, { model = it }, label = { Text("مدل") }, singleLine = true)
                 OutlinedTextField(lang, { lang = it }, label = { Text("زبان (fa-IR / en-US)") }, singleLine = true)
