@@ -62,14 +62,15 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
             Text("J.A.R.V.I.S", color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 20.sp)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { showSettings = true }) { Text("⚙ تنظیمات") }
+            TextButton(onClick = { AppControl.shutdown?.invoke() }) { Text("⏻ خاموش", color = Color(0xFFFF8A80)) }
         }
         Box(
-            Modifier.fillMaxWidth().height(230.dp).clickable { vm.toggleListening() },
+            Modifier.fillMaxWidth().height(280.dp).clickable { vm.toggleListening() },
             contentAlignment = Alignment.Center
-        ) { ArcReactor(mode, Modifier.size(210.dp)) }
+        ) { AvatarBox() }
         Text(
             if (err.isNotEmpty()) err else when (mode) {
-                Mode.IDLE -> "برای صحبت روی هسته لمس کن"
+                Mode.IDLE -> "برای صحبت روی تصویر لمس کن"
                 Mode.LISTENING -> "در حال گوش دادن…"
                 Mode.THINKING -> "در حال پردازش…"
                 Mode.SPEAKING -> "در حال صحبت…"
