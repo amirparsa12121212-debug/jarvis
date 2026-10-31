@@ -137,7 +137,10 @@ class WakeService : Service() {
             t.voices?.filter { it.locale.language == loc.language }?.maxByOrNull { it.quality }?.let { t.setVoice(it) }
         }
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) { AvatarState.speaking = true }
+            override fun onStart(id: String?) { 
+                AvatarState.speaking = true
+                avatar?.invalidate() // آپدیت کردن افکت عکس
+            }
             override fun onDone(id: String?) { main.post { spoken(id) } }
             @Deprecated("Deprecated in Java")
             override fun onError(id: String?) { main.post { spoken(id) } }
@@ -154,6 +157,7 @@ class WakeService : Service() {
         main.postDelayed({
             setMute(false)
             AvatarState.speaking = true
+            avatar?.invalidate() // آپدیت کردن افکت عکس
             val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u")
             if (res != TextToSpeech.SUCCESS) { speaking = false; AvatarState.speaking = false; afterSpeech() }
         }, 300)
@@ -170,6 +174,7 @@ class WakeService : Service() {
         main.removeCallbacks(speakGuard)
         speaking = false
         AvatarState.speaking = false
+        avatar?.invalidate() // آپدیت کردن افکت عکس
         afterSpeech()
     }
 
@@ -260,13 +265,12 @@ class WakeService : Service() {
         val all = list.map { norm(it) }
         val wake = all.any { hasWake(it) }
 
-        if ((active || wake) && all.any { it.contains("خاموششو") }) { lockScreen(); return }
+        if ((active || wake) && all.any { it.contains("خاموش شو") || it.contains("خاموششو") }) { lockScreen(); return }
 
         if (!active) {
             if (!wake) { restartSoon(150); return }
             if (all.any { it.contains("کجایی") || it.contains("کجای") }) { loudHere(); return }
             
-            // این بخش تغییر کرد تا بدون گفتن سلام هم کار کنه
             val c = stripWake(list.first()).replace("سلام", "").trim()
             when {
                 isCome(c) -> { avatarWanted = true; showAvatar(); startConversation("اینجام قربان.") }
@@ -414,11 +418,13 @@ $facts
         val w = getSystemService(WINDOW_SERVICE) as WindowManager
         wm = w
         val d = resources.displayMetrics.density
+        // سایز پنجره شناور رو کمی بزرگتر کردیم تا عکس بهتر دیده بشه
         val lp = WindowManager.LayoutParams(
-            (140 * d).toInt(), (187 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            (180 * d).toInt(), (240 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = (16 * d).toInt(); y = (200 * d).toInt() }
+        
         val v = AvatarView(this)
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
         v.setOnTouchListener { _, e ->
