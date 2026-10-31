@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
     private val vm: JarvisViewModel by viewModels()
     private var floating by mutableStateOf(FloatingService.running)
     private var permsDone = false
+    private var shuttingDown = false
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             permsDone = true
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppControl.shutdown = { shutdownAll() }
         val perms = mutableListOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE,
             Manifest.permission.SEND_SMS, Manifest.permission.READ_CONTACTS
@@ -41,7 +43,18 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    private fun shutdownAll() {
+        shuttingDown = true
+        AvatarState.speaking = false
+        WakeService.instance?.pause()
+        stopService(Intent(this, WakeService::class.java))
+        stopService(Intent(this, FloatingService::class.java))
+        floating = false
+        finishAndRemoveTask()
+    }
+
     private fun startWake() {
+        if (shuttingDown) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             && WakeService.instance == null
         ) {
@@ -71,7 +84,6 @@ class MainActivity : ComponentActivity() {
         else { ContextCompat.startForegroundService(this, svc); floating = true }
     }
 
-    // ---------- مراحل تنظیم اولیه: باتری، نمایش روی اپ‌ها، مدیر دستگاه ----------
     private fun nextSetupStep() {
         val sp = getSharedPreferences("jarvis_prefs", MODE_PRIVATE)
         var step = sp.getInt("setup_step", 0)
@@ -121,7 +133,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        WakeService.instance?.resume()
+        if (!shuttingDown) WakeService.instance?.resume()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        AppControl.shutdown = null
+        super.onDestroy()
     }
 }
