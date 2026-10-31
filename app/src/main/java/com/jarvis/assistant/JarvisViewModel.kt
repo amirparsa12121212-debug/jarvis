@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,7 +28,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("jarvis_prefs", 0)
 
     var apiKey by mutableStateOf(prefs.getString("key", "") ?: "")
-    var model by mutableStateOf(prefs.getString("model", "claude-sonnet-5-5") ?: "claude-sonnet-5-5")
+    var model by mutableStateOf(prefs.getString("model", "openai/gpt-4o") ?: "openai/gpt-4o")
     var lang by mutableStateOf(prefs.getString("lang", "fa-IR") ?: "fa-IR")
     var voiceOn by mutableStateOf(prefs.getBoolean("voice", true))
 
@@ -57,10 +59,12 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.ENGLISH).format(Date())
         val facts = store.facts().joinToString("\n") { "- $it" }.ifBlank { "(هنوز چیزی ثبت نشده)" }
         return """
-تو «جارویس» هستی، دستیار هوشمند، باهوش، مؤدب و کمی بامزه با لحن یک ندیمه‌ی انگلیسی‌وار. کاربر را «قربان» صدا بزن.
-پاسخ‌ها را به فارسی و کوتاه (حداکثر دو سه جمله) بده چون با صدا خوانده می‌شوند. از ایموجی، مارک‌داون و فهرست استفاده نکن.
+تو «جارویس» هستی، دستیار هوشمند، باهوش، بسیار بامزه و شوخ‌طبع. 
+کاربر را «قربان» صدا بزن.
+پاسخ‌ها را به فارسی و کوتاه (حداکثر دو سه جمله) بده چون با صدا خوانده می‌شوند.
+اگر کاربر ازت سوالی پرسید یا کاری خواست، اول با یه شوخی کوچیک جواب بده و بعد کارش رو انجام بده.
 وقتی کاربر دستور تماس، پیام، باز کردن اپ، آلارم یا تایمر داد، حتماً از ابزار مربوطه استفاده کن و یک جمله‌ی کوتاه تأیید بگو.
-برای تماس و پیامک، اپ قبل از اجرا از کاربر تأیید می‌گیرد. هر چیز مهم درباره‌ی کاربر را با ابزار remember ذخیره کن.
+هر چیز مهم درباره‌ی کاربر را با ابزار remember ذخیره کن.
 زمان فعلی: $now
 
 اطلاعات ذخیره‌شده درباره‌ی کاربر:
@@ -68,7 +72,14 @@ $facts
 """.trimIndent()
     }
 
-    private fun history() = messages.value.takeLast(30).dropWhile { it.role != "user" }
+    private fun buildHistory(): JSONArray {
+        val historyArray = JSONArray()
+        val recentMessages = messages.value.takeLast(30).dropWhile { it.role != "user" }
+        for (msg in recentMessages) {
+            historyArray.put(JSONObject().put("role", msg.role).put("content", msg.text))
+        }
+        return historyArray
+    }
 
     fun send(text: String) {
         if (text.isBlank()) return
@@ -78,7 +89,7 @@ $facts
         viewModelScope.launch {
             try {
                 val sys = system()
-                val h = history()
+                val h = buildHistory()
                 val reply = withContext(Dispatchers.IO) { Brain.ask(apiKey, model, sys, h) }
                 handle(reply)
             } catch (e: Exception) {
