@@ -125,7 +125,10 @@ class WakeService : Service() {
         t.setPitch(0.85f)
         t.setSpeechRate(0.93f)
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) { AvatarState.speaking = true; avatar?.invalidate() }
+            override fun onStart(id: String?) { 
+                AvatarState.speaking = true
+                avatar?.invalidate() 
+            }
             override fun onDone(id: String?) { main.post { spoken(id) } }
             @Deprecated("Deprecated in Java")
             override fun onError(id: String?) { main.post { spoken(id) } }
@@ -152,7 +155,7 @@ class WakeService : Service() {
         main.removeCallbacks(speakGuard)
         speaking = false
         AvatarState.speaking = false
-        avatar?.invalidate()
+        avatar?.invalidate() 
         afterSpeech()
     }
 
@@ -205,7 +208,6 @@ class WakeService : Service() {
         }
     }
 
-    // بدون نیاز به کلمه جارویس، هر چیزی که گفت رو پردازش میکنه
     private fun handleHeard(list: List<String>) {
         val text = list.firstOrNull()?.trim() ?: return
         val p = pendingConfirm
@@ -213,7 +215,6 @@ class WakeService : Service() {
             answerConfirm(p, list)
             return
         }
-        // اگر جارویس داره حرف میزنه، نادیده بگیر
         if (speaking) return
         processCommand(text)
     }
@@ -244,7 +245,7 @@ class WakeService : Service() {
         val facts = store.facts().joinToString("\n") { "- $it" }.ifBlank { "(هنوز چیزی ثبت نشده)" }
         return """
 تو «جارویس» هستی، دستیار هوشمند، باهوش، بسیار بامزه و شوخ‌طبع با لحن یک ندیمه‌ی انگلیسی‌وار. کاربر را «قربان» صدا بزن.
-پاسخ‌ها را به فارسی و خیلی کوتاه (حداکثر دو جمله) بده چون با صدا خوانده می‌شوند. از ایموجی، مارک‌داون و فهرست استفاده نکن.
+پاسخ‌ها را به فارسی و خیلی کوتاه (حداکثر دو جمله) بده چون با صدا خوانده می‌شوند.
 اگر کاربر ازت سوالی پرسید یا کاری خواست، اول با یه شوخی کوچیک جواب بده و بعد کارش رو انجام بده.
 هر چیز مهم درباره‌ی کاربر را با ابزار remember ذخیره کن.
 زمان فعلی: $now
