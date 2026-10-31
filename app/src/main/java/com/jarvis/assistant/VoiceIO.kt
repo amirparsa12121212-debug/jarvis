@@ -57,24 +57,28 @@ class VoiceIO(
     }
 
     fun stopListening() { rec?.cancel() }
-    fun stopSpeaking() { tts?.stop() }
+    fun stopSpeaking() { tts?.stop(); AvatarState.speaking = false }
 
     fun speak(text: String, finished: () -> Unit) {
         val t = tts
-        if (t == null || !ready) { finished(); return }
+        val done = { AvatarState.speaking = false; finished() }
+        if (t == null || !ready) { done(); return }
         val r = t.setLanguage(Locale.forLanguageTag(lang))
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
             cbError("صدای این زبان روی گوشی نصب نیست (تنظیمات > Text-to-speech)")
-            finished(); return
+            done(); return
         }
+        t.setPitch(0.85f)
+        t.setSpeechRate(0.93f)
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) {}
-            override fun onDone(id: String?) { finished() }
+            override fun onStart(id: String?) { AvatarState.speaking = true }
+            override fun onDone(id: String?) { done() }
             @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) { finished() }
+            override fun onError(id: String?) { done() }
         })
+        AvatarState.speaking = true
         t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
     }
 
-    fun destroy() { rec?.destroy(); tts?.shutdown() }
+    fun destroy() { rec?.destroy(); tts?.shutdown(); AvatarState.speaking = false }
 }
