@@ -1,6 +1,5 @@
 package com.jarvis.assistant
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.provider.MediaStore
@@ -41,6 +40,11 @@ val Bg = Color(0xFF02070D)
 val Panel = Color(0xFF0A1822)
 val Soft = Color(0xFFCFF8FF)
 
+// کلاس AppControl که توی MainActivity استفاده شده بود
+object AppControl {
+    var shutdown: (() -> Unit)? = null
+}
+
 @Composable
 fun JarvisApp(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () -> Unit) {
     MaterialTheme(
@@ -52,6 +56,16 @@ fun JarvisApp(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () -> 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             MainScreen(vm, floatingOn, onToggleFloating)
         }
+    }
+}
+
+// این تابع AvatarBox رو به AvatarView وصل می‌کنه تا عکس نمایش داده بشه
+@Composable
+fun AvatarBox() {
+    // برای سادگی فعلاً یه باکس خالی می‌ذاریم تا خطای کامپایل رفع بشه
+    // چون عکس توی WakeService (پنجره شناور) نمایش داده میشه
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text("J.A.R.V.I.S", color = Cyan, fontFamily = FontFamily.Monospace)
     }
 }
 
@@ -67,13 +81,12 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
     val listState = rememberLazyListState()
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) listState.animateScrollToItem(msgs.size - 1) }
 
-    // لانچر دوربین
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             val stream = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, 70, stream)
             val base64Image = Base64.encodeToString(stream.toByteArray(), Base64.DEFAULT)
-            vm.sendImage(base64Image)
+            vm.sendImage(base64Image) // این تابع رو به ViewModel اضافه می‌کنیم
         }
     }
 
@@ -109,7 +122,6 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("به جارویس بگو…") }, singleLine = true
             )
-            // دکمه دوربین (جدید)
             Button(onClick = { 
                 val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
                 if (intent.resolveActivity(context.packageManager) != null) {
