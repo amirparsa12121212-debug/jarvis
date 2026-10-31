@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
         startActivity(
             Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                 .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, cn)
-                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "برای دستور «جارویس خاموش شو» (قفل کردن صفحه)")
+                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "برای دستور «جارویس خاموش شو»")
         )
         return true
     }
