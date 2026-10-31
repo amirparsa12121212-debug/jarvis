@@ -12,8 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,11 +57,10 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.ENGLISH).format(Date())
         val facts = store.facts().joinToString("\n") { "- $it" }.ifBlank { "(هنوز چیزی ثبت نشده)" }
         return """
-تو «جارویس» هستی، دستیار هوشمند، باهوش، بسیار بامزه و شوخ‌طبع. 
-کاربر را «قربان» صدا بزن.
+تو «جارویس» هستی، دستیار هوشمند، باهوش، بسیار بامزه و شوخ‌طبع با لحن یک ندیمه‌ی انگلیسی‌وار. کاربر را «قربان» صدا بزن.
 پاسخ‌ها را به فارسی و کوتاه (حداکثر دو سه جمله) بده چون با صدا خوانده می‌شوند.
 اگر کاربر ازت سوالی پرسید یا کاری خواست، اول با یه شوخی کوچیک جواب بده و بعد کارش رو انجام بده.
-وقتی کاربر دستور تماس، پیام، باز کردن اپ، آلارم یا تایمر داد، حتماً از ابزار مربوطه استفاده کن و یک جمله‌ی کوتاه تأیید بگو.
+وقتی کاربر دستور تماس، پیام، باز کردن اپ، آلارم یا تایمر داد، حتماً از ابزار مربوطه استفاده کن.
 هر چیز مهم درباره‌ی کاربر را با ابزار remember ذخیره کن.
 زمان فعلی: $now
 
@@ -72,11 +69,11 @@ $facts
 """.trimIndent()
     }
 
-    private fun buildHistory(): JSONArray {
-        val historyArray = JSONArray()
+    private fun buildHistory(): org.json.JSONArray {
+        val historyArray = org.json.JSONArray()
         val recentMessages = messages.value.takeLast(30).dropWhile { it.role != "user" }
         for (msg in recentMessages) {
-            historyArray.put(JSONObject().put("role", msg.role).put("content", msg.text))
+            historyArray.put(org.json.JSONObject().put("role", msg.role).put("content", msg.text))
         }
         return historyArray
     }
@@ -95,6 +92,21 @@ $facts
             } catch (e: Exception) {
                 mode.value = Mode.IDLE
                 error.value = e.message ?: "خطای ناشناخته"
+            }
+        }
+    }
+
+    fun sendImage(base64Image: String) {
+        viewModelScope.launch {
+            mode.value = Mode.THINKING
+            try {
+                val sys = system()
+                val h = buildHistory()
+                val reply = withContext(Dispatchers.IO) { Brain.ask(apiKey, model, sys, h, base64Image) }
+                handle(reply)
+            } catch (e: Exception) {
+                mode.value = Mode.IDLE
+                error.value = e.message ?: "خطا در تحلیل تصویر"
             }
         }
     }
