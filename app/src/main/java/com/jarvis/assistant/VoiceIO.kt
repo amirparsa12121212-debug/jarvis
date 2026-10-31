@@ -20,6 +20,9 @@ class VoiceIO(
     private var tts: TextToSpeech? = null
     private var ready = false
 
+    // این کلمات کلیدی هستند که فقط "رئیس" می‌تونه بگه
+    private val BOSS_PHRASES = listOf("من رئیس تو هستم", "قربان آمد", "رئیس اینجاست", "امیرپارسا هستم")
+
     init { tts = TextToSpeech(ctx) { ready = it == TextToSpeech.SUCCESS } }
 
     fun listen() {
@@ -45,7 +48,20 @@ class VoiceIO(
                 }
                 override fun onResults(b: Bundle?) {
                     val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (t.isNullOrBlank()) cbError("نشنیدم") else cbText(t)
+                    if (t.isNullOrBlank()) {
+                        cbError("نشنیدم")
+                        return
+                    }
+                    
+                    // اینجا چک می‌کنیم آیا کلمه عبور رئیس گفته شده یا نه
+                    val isBoss = BOSS_PHRASES.any { t.contains(it, ignoreCase = true) }
+                    
+                    if (isBoss) {
+                        cbText(t) // دستور رو اجرا کن
+                    } else {
+                        // اگر رئیس نبود
+                        cbError("شما رئیس من نیستید! دسترسی غیرمجاز.")
+                    }
                 }
             })
         }
