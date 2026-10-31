@@ -18,14 +18,15 @@ object Brain {
                 .put("parameters", JSONObject().put("type", "object").put("properties", props).put("required", JSONArray(req))))
 
     private fun tools() = JSONArray()
-        .put(tool("call_contact", "تماس با یکی از مخاطبین", JSONObject().put("name", s("نام مخاطب")), listOf("name")))
+        .put(tool("call_contact", "تماس با مخاطب", JSONObject().put("name", s("نام مخاطب")), listOf("name")))
         .put(tool("send_sms", "ارسال پیامک", JSONObject().put("name", s("نام مخاطب")).put("text", s("متن پیام")), listOf("name", "text")))
         .put(tool("open_app", "باز کردن اپلیکیشن", JSONObject().put("app_name", s("نام اپ")), listOf("app_name")))
         .put(tool("set_alarm", "تنظیم ساعت", JSONObject().put("hour", n("ساعت")).put("minute", n("دقیقه")), listOf("hour", "minute")))
         .put(tool("set_timer", "تایمر معکوس", JSONObject().put("seconds", n("ثانیه")), listOf("seconds")))
-        .put(tool("remember", "ذخیره اطلاعات مهم کاربر برای همیشه", JSONObject().put("fact", s("جمله کوتاه")), listOf("fact")))
-        // ابزار جدید برای تشخیص چهره
-        .put(tool("remember_face", "ذخیره چهره یک شخص در حافظه", JSONObject().put("name", s("اسم شخص")).put("description", s("توضیح ظاهری")), listOf("name", "description")))
+        .put(tool("toggle_wifi", "روشن یا خاموش کردن وای‌فای", JSONObject().put("enable", JSONObject().put("type", "boolean").put("description", "true برای روشن، false برای خاموش")), listOf("enable")))
+        .put(tool("toggle_bluetooth", "روشن یا خاموش کردن بلوتوث", JSONObject().put("enable", JSONObject().put("type", "boolean").put("description", "true برای روشن، false برای خاموش")), listOf("enable")))
+        .put(tool("set_brightness", "تغییر روشنایی صفحه", JSONObject().put("level", n("میزان روشنایی بین 0 تا 255")), listOf("level")))
+        .put(tool("remember", "ذخیره اطلاعات مهم کاربر", JSONObject().put("fact", s("جمله کوتاه")), listOf("fact")))
 
     fun ask(apiKey: String, model: String, system: String, history: JSONArray, imageBase64: String? = null): BrainReply {
         if (apiKey.isBlank()) throw Exception("کلید API وارد نشده است.")
@@ -43,19 +44,17 @@ object Brain {
         val body = JSONObject().put("model", model)
         
         if (imageBase64 != null) {
-            // اگر عکسی وجود داشت، اون رو به عنوان پیام جدید برای تحلیل می‌فرستیم
             val messagesArray = JSONArray()
             messagesArray.put(JSONObject().put("role", "system").put("content", system))
             
             val userMessage = JSONObject().put("role", "user")
             val contentArray = JSONArray()
-            contentArray.put(JSONObject().put("type", "text").put("text", "این عکس رو تحلیل کن و ببین چه کسی توش هست."))
+            contentArray.put(JSONObject().put("type", "text").put("text", "این عکس رو تحلیل کن، متن‌هاش رو بخون یا اشیاش رو تشخیص بده و به فارسی جواب بده."))
             contentArray.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")))
             userMessage.put("content", contentArray)
             messagesArray.put(userMessage)
             body.put("messages", messagesArray)
         } else {
-            // حالت عادی چت
             body.put("messages", history)
             body.put("tools", tools())
             body.put("tool_choice", "auto")
@@ -89,13 +88,5 @@ object Brain {
         }
         
         return BrainReply(replyText, calls)
-    }
-    
-    // شخصیت بامزه و شوخ‌طبع جارویس
-    fun getSystemPrompt(): String {
-        return "تو جارویس هستی، دستیار هوش مصنوعی امیرپارسا. تو بسیار بامزه، شوخ‌طبع و صمیمی هستی. " +
-               "همیشه با لحنی دوستانه و کمی طنز جواب بده. از کلمات محاوره‌ای استفاده کن. " +
-               "اگر کاربر ازت سوالی پرسید یا کاری خواست، اول با یه شوخی کوچیک جواب بده و بعد کارش رو انجام بده. " +
-               "تو به امیرپارسا وفادار هستی و فقط به حرف اون گوش می‌دی."
     }
 }
