@@ -23,25 +23,43 @@ object Brain {
         .put(tool("open_app", "باز کردن اپلیکیشن", JSONObject().put("app_name", s("نام اپ")), listOf("app_name")))
         .put(tool("set_alarm", "تنظیم ساعت", JSONObject().put("hour", n("ساعت")).put("minute", n("دقیقه")), listOf("hour", "minute")))
         .put(tool("set_timer", "تایمر معکوس", JSONObject().put("seconds", n("ثانیه")), listOf("seconds")))
+        .put(tool("remember", "ذخیره اطلاعات مهم کاربر برای همیشه", JSONObject().put("fact", s("جمله کوتاه")), listOf("fact")))
+        // ابزار جدید برای تشخیص چهره
+        .put(tool("remember_face", "ذخیره چهره یک شخص در حافظه", JSONObject().put("name", s("اسم شخص")).put("description", s("توضیح ظاهری")), listOf("name", "description")))
 
-    fun ask(apiKey: String, model: String, system: String, history: JSONArray): BrainReply {
+    fun ask(apiKey: String, model: String, system: String, history: JSONArray, imageBase64: String? = null): BrainReply {
         if (apiKey.isBlank()) throw Exception("کلید API وارد نشده است.")
         
         val url = URL("https://openrouter.ai/api/v1/chat/completions")
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
-        conn.connectTimeout = 20000
-        conn.readTimeout = 20000
+        conn.connectTimeout = 30000
+        conn.readTimeout = 30000
         conn.doOutput = true
         
         conn.setRequestProperty("Content-Type", "application/json")
         conn.setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
         
-        val body = JSONObject()
-            .put("model", model)
-            .put("messages", history)
-            .put("tools", tools())
-            .put("tool_choice", "auto")
+        val body = JSONObject().put("model", model)
+        
+        if (imageBase64 != null) {
+            // اگر عکسی وجود داشت، اون رو به عنوان پیام جدید برای تحلیل می‌فرستیم
+            val messagesArray = JSONArray()
+            messagesArray.put(JSONObject().put("role", "system").put("content", system))
+            
+            val userMessage = JSONObject().put("role", "user")
+            val contentArray = JSONArray()
+            contentArray.put(JSONObject().put("type", "text").put("text", "این عکس رو تحلیل کن و ببین چه کسی توش هست."))
+            contentArray.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")))
+            userMessage.put("content", contentArray)
+            messagesArray.put(userMessage)
+            body.put("messages", messagesArray)
+        } else {
+            // حالت عادی چت
+            body.put("messages", history)
+            body.put("tools", tools())
+            body.put("tool_choice", "auto")
+        }
 
         val outputStream = conn.outputStream
         outputStream.write(body.toString().toByteArray(Charsets.UTF_8))
@@ -73,7 +91,7 @@ object Brain {
         return BrainReply(replyText, calls)
     }
     
-    // این بخش شخصیت جارویس را تعریف می‌کند
+    // شخصیت بامزه و شوخ‌طبع جارویس
     fun getSystemPrompt(): String {
         return "تو جارویس هستی، دستیار هوش مصنوعی امیرپارسا. تو بسیار بامزه، شوخ‌طبع و صمیمی هستی. " +
                "همیشه با لحنی دوستانه و کمی طنز جواب بده. از کلمات محاوره‌ای استفاده کن. " +
