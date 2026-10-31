@@ -10,8 +10,8 @@ import android.view.View
 import kotlin.random.Random
 
 class AvatarView(context: Context) : View(context) {
-    private var faceOpen: Bitmap? = null   // عکس با دهن باز
-    private var faceClosed: Bitmap? = null // عکس با دهن بسته
+    private var faceOpen: Bitmap? = null   // عکس با دهن باز (حرف زدن)
+    private var faceClosed: Bitmap? = null // عکس با دهن بسته (سکوت)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -57,7 +57,7 @@ class AvatarView(context: Context) : View(context) {
             canvas.drawRoundRect(0f, 0f, w, h, 30f, 30f, glowPaint)
             
             // برای اینکه انیمیشن لب‌ها سریع عوض بشه، مدام درخواست رسم مجدد می‌کنیم
-            postInvalidateDelayed(80) 
+            postInvalidateDelayed(100) 
         }
     }
 
