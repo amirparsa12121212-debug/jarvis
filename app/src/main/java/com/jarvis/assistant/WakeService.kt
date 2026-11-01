@@ -66,11 +66,10 @@ class WakeService : Service() {
         if (speaking) { speaking = false; AvatarState.speaking = false; afterSpeech() }
     }
     
-    // تسک بررسی باتری (جارویس پیش‌دست)
     private val batteryCheck = object : Runnable {
         override fun run() {
             checkBattery()
-            main.postDelayed(this, 15 * 60 * 1000) // هر ۱۵ دقیقه
+            main.postDelayed(this, 15 * 60 * 1000)
         }
     }
 
@@ -106,7 +105,6 @@ class WakeService : Service() {
             }
         }
         
-        // شروع بررسی باتری
         main.postDelayed(batteryCheck, 5000)
     }
 
@@ -136,9 +134,8 @@ class WakeService : Service() {
         val r = t.setLanguage(loc)
         ttsOk = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
         
-        // تنظیمات صدای اختصاصی (عمیق تر و سینمایی تر)
-        t.setPitch(0.7f) // صدای بم تر (معمولا بین 0.5 تا 2.0)
-        t.setSpeechRate(0.9f) // کمی کندتر و با طمانینه تر
+        t.setPitch(0.7f)
+        t.setSpeechRate(0.9f)
         
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) { AvatarState.speaking = true; avatar?.invalidate() }
@@ -244,7 +241,6 @@ class WakeService : Service() {
         speak(res.second)
     }
 
-    // تابع بررسی باتری
     private fun checkBattery() {
         if (speaking || thinking) return
         val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -254,6 +250,36 @@ class WakeService : Service() {
 
         if (batteryPct <= 20) {
             speak("قربان، توجهتون رو جلب می‌کنم. باتری گوشی به $batteryPct درصد رسیده و در حال تمام شدن است. پیشنهاد می‌کنم شارژر را وصل کنید.")
+        }
+    }
+
+    // حالت آفلاین: اگر اینترنت نبود، دستورات ساده رو خودش اجرا میکنه
+    private fun tryOfflineCommand(text: String): Boolean {
+        val t = text.lowercase()
+        return when {
+            t.contains("آلارم") || t.contains("زنگ") -> { speak("قربان، برای تنظیم آلارم به اینترنت نیاز دارم."); true }
+            t.contains("وای فای") || t.contains("وای‌فای") -> {
+                val enable = !t.contains("خاموش")
+                actions.toggleWifi(enable)
+                speak(if (enable) "وای‌فای روشن شد." else "وای‌فای خاموش شد.")
+                true
+            }
+            t.contains("بلوتوث") -> {
+                val enable = !t.contains("خاموش")
+                actions.toggleBluetooth(enable)
+                speak(if (enable) "بلوتوث روشن شد." else "بلوتوث خاموش شد.")
+                true
+            }
+            t.contains("روشنایی") -> {
+                if (t.contains("زیاد") || t.contains("بیشتر")) { actions.setBrightness(255); speak("روشنایی زیاد شد."); true }
+                else if (t.contains("کم") || t.contains("کمتر")) { actions.setBrightness(30); speak("روشنایی کم شد."); true }
+                else { speak("چقدر روشنایی؟"); true }
+            }
+            t.contains("موسیقی") || t.contains("آهنگ") -> {
+                actions.playMusic()
+                true
+            }
+            else -> false
         }
     }
 
@@ -281,6 +307,16 @@ class WakeService : Service() {
     private fun processCommand(text: String) {
         thinking = true
         stopRec()
+        
+        // قبل از رفتن به هوش مصنوعی، چک میکنیم آیا اینترنت داریم یا نه
+        // و آیا این دستور ساده است که بشه آفلاین اجرا کرد
+        if (!isNetworkAvailable()) {
+            if (tryOfflineCommand(text)) {
+                thinking = false
+                return
+            }
+        }
+        
         scope.launch {
             try {
                 val h = getHistoryJson()
@@ -294,6 +330,12 @@ class WakeService : Service() {
                 speak("مشکلی پیش اومد قربان. " + (e.message ?: "").take(60))
             }
         }
+    }
+
+    private fun isNetworkAvailable(): Boolean {
+        val connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val activeNetwork = connectivityManager.activeNetworkInfo
+        return activeNetwork?.isConnected == true
     }
 
     private suspend fun handleReply(r: BrainReply) {
@@ -312,6 +354,8 @@ class WakeService : Service() {
                     "toggle_wifi" -> add(actions.toggleWifi(inp.optBoolean("enable")))
                     "toggle_bluetooth" -> add(actions.toggleBluetooth(inp.optBoolean("enable")))
                     "set_brightness" -> add(actions.setBrightness(inp.optInt("level")))
+                    "add_calendar_event" -> add(actions.addCalendarEvent(inp.optString("title"), inp.optInt("hour"), inp.optInt("minute")))
+                    "play_music" -> add(actions.playMusic())
                     "call_contact", "send_sms" -> {
                         val name = inp.optString("name")
                         val ct = withContext(Dispatchers.IO) { actions.findContact(name) }
@@ -340,50 +384,4 @@ class WakeService : Service() {
         wm = w
         val d = resources.displayMetrics.density
         val lp = WindowManager.LayoutParams(
-            (180 * d).toInt(), (240 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = (16 * d).toInt(); y = (200 * d).toInt() }
-        
-        val v = AvatarView(this)
-        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
-        v.setOnTouchListener { _, e ->
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false; true }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (e.rawX - sx).toInt(); val dy = (e.rawY - sy).toInt()
-                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
-                    if (moved) { lp.x = ox + dx; lp.y = oy + dy; w.updateViewLayout(v, lp) }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) startActivity(
-                        Intent(this, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    )
-                    true
-                }
-                else -> false
-            }
-        }
-        w.addView(v, lp)
-        avatar = v
-    }
-
-    private fun hideAvatar() {
-        avatar?.let { runCatching { wm?.removeView(it) } }
-        avatar = null
-    }
-
-    override fun onDestroy() {
-        setMute(false)
-        AvatarState.speaking = false
-        instance = null
-        main.removeCallbacksAndMessages(null)
-        scope.cancel()
-        runCatching { rec?.destroy() }
-        runCatching { tts?.shutdown() }
-        hideAvatar()
-        super.onDestroy()
-    }
-}
+            (180 * d).toInt(), (240 * d).toInt(), WindowManager.LayoutParams.TYPE
