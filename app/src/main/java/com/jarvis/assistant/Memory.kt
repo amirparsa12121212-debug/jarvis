@@ -42,6 +42,31 @@ class Memory(ctx: Context) {
         return str.split("\n").filter { it.isNotBlank() }
     }
 
+    // ذخیره چهره به همراه اسم
+    fun saveFace(name: String, base64Image: String) {
+        val facesStr = prefs.getString("faces", "{}") ?: "{}"
+        try {
+            val facesObj = JSONObject(facesStr)
+            facesObj.put(name, base64Image)
+            prefs.edit().putString("faces", facesObj.toString()).apply()
+        } catch (e: Exception) {}
+    }
+
+    // دریافت لیست چهره‌های ذخیره شده
+    fun getFaces(): Map<String, String> {
+        val facesStr = prefs.getString("faces", "{}") ?: "{}"
+        val map = mutableMapOf<String, String>()
+        try {
+            val facesObj = JSONObject(facesStr)
+            val keys = facesObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                map[k] = facesObj.getString(k)
+            }
+        } catch (e: Exception) {}
+        return map
+    }
+
     fun clear() {
         prefs.edit().clear().apply()
     }
