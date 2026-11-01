@@ -141,6 +141,32 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
             dismissButton = { TextButton(onClick = { vm.cancelPending() }) { Text("لغو") } }
         )
     }
+
+    if (vm.askFaceName) {
+        var faceName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { vm.cancelSaveFace() },
+            title = { Text("این شخص کیه؟") },
+            text = {
+                Column {
+                    Text("اسم این شخص رو وارد کن تا به خاطر بسپارم.")
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = faceName,
+                        onValueChange = { faceName = it },
+                        placeholder = { Text("مثلاً: علی، مادرم، ...") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { if (faceName.isNotBlank()) vm.saveFace(faceName) }) {
+                    Text("ذخیره")
+                }
+            },
+            dismissButton = { TextButton(onClick = { vm.cancelSaveFace() }) { Text("انصراف") } }
+        )
+    }
+
     if (showSettings) SettingsDialog(vm, floatingOn, onToggleFloating) { showSettings = false }
 }
 
@@ -183,4 +209,47 @@ fun SettingsDialog(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: (
         confirmButton = { TextButton(onClick = { vm.saveSettings(key, model, lang, voiceOn); onDismiss() }) { Text("ذخیره") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
     )
+}
+
+@Composable
+fun ArcReactor(mode: Mode, modifier: Modifier = Modifier) {
+    val dur = when (mode) { Mode.IDLE -> 9000; Mode.LISTENING -> 3500; Mode.THINKING -> 1500; Mode.SPEAKING -> 2800 }
+    val t = rememberInfiniteTransition(label = "reactor")
+    val rot1 by t.animateFloat(0f, 360f, infiniteRepeatable(tween(dur, easing = LinearEasing)), label = "r1")
+    val rot2 by t.animateFloat(0f, 360f, infiniteRepeatable(tween(dur * 2, easing = LinearEasing)), label = "r2")
+    val pulse by t.animateFloat(
+        0.88f, 1.12f,
+        infiniteRepeatable(tween(if (mode == Mode.IDLE) 2200 else 700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "p"
+    )
+    Canvas(modifier) {
+        val c = center
+        val R = size.minDimension / 2
+        drawCircle(
+            Brush.radialGradient(listOf(Cyan.copy(alpha = 0.30f * pulse), Color.Transparent), center = c, radius = R),
+            radius = R
+        )
+        drawCircle(Cyan.copy(alpha = 0.5f), radius = R * 0.95f, style = Stroke(2.dp.toPx()))
+        for (i in 0 until 36) {
+            rotate(i * 10f, c) {
+                drawLine(Cyan.copy(alpha = 0.45f), Offset(c.x, c.y - R * 0.95f), Offset(c.x, c.y - R * 0.88f), 2.dp.toPx())
+            }
+        }
+        rotate(rot1, c) {
+            for (a in listOf(0f, 120f, 240f)) drawArc(
+                Cyan, a, 80f, false,
+                topLeft = Offset(c.x - R * 0.8f, c.y - R * 0.8f), size = Size(R * 1.6f, R * 1.6f),
+                style = Stroke(6.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+        rotate(-rot2, c) {
+            for (a in listOf(0f, 180f)) drawArc(
+                Cyan.copy(alpha = 0.8f), a, 110f, false,
+                topLeft = Offset(c.x - R * 0.6f, c.y - R * 0.6f), size = Size(R * 1.2f, R * 1.2f),
+                style = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+        drawCircle(Cyan, radius = R * 0.30f * pulse, style = Stroke(3.dp.toPx()))
+        drawCircle(Color.White.copy(alpha = 0.92f), radius = R * 0.14f * pulse)
+    }
 }
