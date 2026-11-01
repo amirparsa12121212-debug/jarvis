@@ -211,6 +211,23 @@ class WakeService : Service() {
             return
         }
         if (speaking) return
+
+        // اگر کاربر گفت "بیا"، عکس جارویس ظاهر بشه
+        if (text.contains("بیا") || text.contains("ظاهر شو")) {
+            avatarWanted = true
+            showAvatar()
+            speak("اینجام قربان.")
+            return
+        }
+
+        // اگر گفت "برو" یا "ناپدید شو"، عکس مخفی بشه
+        if (text.contains("برو") || text.contains("ناپدید") || text.contains("مخفی")) {
+            avatarWanted = false
+            hideAvatar()
+            speak("چشم قربان.")
+            return
+        }
+
         processCommand(text)
     }
 
