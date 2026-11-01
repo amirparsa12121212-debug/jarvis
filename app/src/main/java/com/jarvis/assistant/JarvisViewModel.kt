@@ -35,6 +35,10 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     val error = MutableStateFlow("")
     val pending = MutableStateFlow<Pending?>(null)
 
+    // برای دیالوگ پرسیدن اسم بعد از عکس گرفتن
+    var askFaceName by mutableStateOf(false)
+    var currentFaceBase64 by mutableStateOf<String?>(null)
+
     private val voice = VoiceIO(app, lang,
         cbText = { send(it) },
         cbError = { mode.value = Mode.IDLE; error.value = it })
@@ -60,7 +64,6 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 تو «جارویس» هستی، دستیار هوشمند، باهوش، بسیار بامزه و شوخ‌طبع با لحن یک ندیمه‌ی انگلیسی‌وار. کاربر را «قربان» صدا بزن.
 پاسخ‌ها را به فارسی و کوتاه (حداکثر دو سه جمله) بده چون با صدا خوانده می‌شوند.
 اگر کاربر ازت سوالی پرسید یا کاری خواست، اول با یه شوخی کوچیک جواب بده و بعد کارش رو انجام بده.
-وقتی کاربر دستور تماس، پیام، باز کردن اپ، آلارم یا تایمر داد، حتماً از ابزار مربوطه استفاده کن.
 هر چیز مهم درباره‌ی کاربر را با ابزار remember ذخیره کن.
 زمان فعلی: $now
 
@@ -96,19 +99,41 @@ $facts
         }
     }
 
+    // وقتی کاربر عکس می‌گیره، این تابع صدا زده میشه
     fun sendImage(base64Image: String) {
         viewModelScope.launch {
+            // اول از هوش مصنوعی می‌پرسیم این کیه
             mode.value = Mode.THINKING
             try {
                 val sys = system()
                 val h = buildHistory()
                 val reply = withContext(Dispatchers.IO) { Brain.ask(apiKey, model, sys, h, base64Image) }
                 handle(reply)
+                
+                // سوال از کاربر برای ذخیره چهره
+                currentFaceBase64 = base64Image
+                askFaceName = true 
             } catch (e: Exception) {
                 mode.value = Mode.IDLE
                 error.value = e.message ?: "خطا در تحلیل تصویر"
             }
         }
+    }
+
+    // ذخیره کردن چهره با اسم (دیتابیس)
+    fun saveFace(name: String) {
+        currentFaceBase64?.let { base64 ->
+            store.saveFace(name, base64)
+            addMsg(Msg("assistant", "باشه قربان، چهره‌ی $name رو به خاطر سپردم."))
+        }
+        askFaceName = false
+        currentFaceBase64 = null
+    }
+
+    // انصراف از ذخیره چهره
+    fun cancelSaveFace() {
+        askFaceName = false
+        currentFaceBase64 = null
     }
 
     private suspend fun handle(r: BrainReply) {
@@ -125,6 +150,12 @@ $facts
                     "set_alarm" -> actions.setAlarm(inp.optInt("hour"), inp.optInt("minute"), inp.optString("label"))
                         .let { if (it.first) ok += it.second else bad += it.second }
                     "set_timer" -> actions.setTimer(inp.optInt("seconds"), inp.optString("label"))
+                        .let { if (it.first) ok += it.second else bad += it.second }
+                    "toggle_wifi" -> actions.toggleWifi(inp.optBoolean("enable"))
+                        .let { if (it.first) ok += it.second else bad += it.second }
+                    "toggle_bluetooth" -> actions.toggleBluetooth(inp.optBoolean("enable"))
+                        .let { if (it.first) ok += it.second else bad += it.second }
+                    "set_brightness" -> actions.setBrightness(inp.optInt("level"))
                         .let { if (it.first) ok += it.second else bad += it.second }
                     "call_contact", "send_sms" -> {
                         val name = inp.optString("name")
