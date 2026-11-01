@@ -27,6 +27,9 @@ object Brain {
         .put(tool("toggle_bluetooth", "روشن یا خاموش کردن بلوتوث", JSONObject().put("enable", JSONObject().put("type", "boolean").put("description", "true برای روشن، false برای خاموش")), listOf("enable")))
         .put(tool("set_brightness", "تغییر روشنایی صفحه", JSONObject().put("level", n("میزان روشنایی بین 0 تا 255")), listOf("level")))
         .put(tool("remember", "ذخیره اطلاعات مهم کاربر", JSONObject().put("fact", s("جمله کوتاه")), listOf("fact")))
+        // ابزارهای جدید
+        .put(tool("add_calendar_event", "ثبت رویداد در تقویم", JSONObject().put("title", s("عنوان رویداد")).put("hour", n("ساعت")).put("minute", n("دقیقه")), listOf("title", "hour", "minute")))
+        .put(tool("play_music", "پخش موسیقی", JSONObject()))
 
     fun ask(apiKey: String, model: String, system: String, history: JSONArray, imageBase64: String? = null): BrainReply {
         if (apiKey.isBlank()) throw Exception("کلید API وارد نشده است.")
