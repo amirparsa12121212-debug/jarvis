@@ -6,10 +6,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.media.AudioManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -63,6 +65,14 @@ class WakeService : Service() {
     private val speakGuard = Runnable {
         if (speaking) { speaking = false; AvatarState.speaking = false; afterSpeech() }
     }
+    
+    // تسک بررسی باتری (جارویس پیش‌دست)
+    private val batteryCheck = object : Runnable {
+        override fun run() {
+            checkBattery()
+            main.postDelayed(this, 15 * 60 * 1000) // هر ۱۵ دقیقه
+        }
+    }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -95,6 +105,9 @@ class WakeService : Service() {
                 restartSoon(500)
             }
         }
+        
+        // شروع بررسی باتری
+        main.postDelayed(batteryCheck, 5000)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -122,13 +135,13 @@ class WakeService : Service() {
         val loc = Locale.forLanguageTag(prefs.getString("lang", "fa-IR") ?: "fa-IR")
         val r = t.setLanguage(loc)
         ttsOk = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
-        t.setPitch(0.85f)
-        t.setSpeechRate(0.93f)
+        
+        // تنظیمات صدای اختصاصی (عمیق تر و سینمایی تر)
+        t.setPitch(0.7f) // صدای بم تر (معمولا بین 0.5 تا 2.0)
+        t.setSpeechRate(0.9f) // کمی کندتر و با طمانینه تر
+        
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) { 
-                AvatarState.speaking = true
-                avatar?.invalidate() 
-            }
+            override fun onStart(id: String?) { AvatarState.speaking = true; avatar?.invalidate() }
             override fun onDone(id: String?) { main.post { spoken(id) } }
             @Deprecated("Deprecated in Java")
             override fun onError(id: String?) { main.post { spoken(id) } }
@@ -155,7 +168,7 @@ class WakeService : Service() {
         main.removeCallbacks(speakGuard)
         speaking = false
         AvatarState.speaking = false
-        avatar?.invalidate() 
+        avatar?.invalidate()
         afterSpeech()
     }
 
@@ -229,6 +242,19 @@ class WakeService : Service() {
         } catch (e: Exception) { false to (e.message ?: "خطا") }
         if (p.kind == "call" && res.first) { avatarWanted = false }
         speak(res.second)
+    }
+
+    // تابع بررسی باتری
+    private fun checkBattery() {
+        if (speaking || thinking) return
+        val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val batteryPct = if (level >= 0 && scale > 0) (level * 100 / scale.toFloat()).toInt() else 100
+
+        if (batteryPct <= 20) {
+            speak("قربان، توجهتون رو جلب می‌کنم. باتری گوشی به $batteryPct درصد رسیده و در حال تمام شدن است. پیشنهاد می‌کنم شارژر را وصل کنید.")
+        }
     }
 
     private fun getHistoryJson(): JSONArray {
