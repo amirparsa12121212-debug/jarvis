@@ -1,14 +1,16 @@
 package com.jarvis.assistant
 
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.wifi.WifiManager
+import android.bluetooth.BluetoothAdapter
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.ContactsContract
+import android.provider.MediaStore
 import android.provider.Settings
-import android.bluetooth.BluetoothAdapter
-import android.net.wifi.WifiManager
 import android.telephony.SmsManager
 import java.util.Calendar
 
@@ -58,15 +60,14 @@ class Actions(private val ctx: Context) {
         } catch (e: Exception) { false to "خطا در تنظیم تایمر." }
     }
 
-    // ابزار جدید: افزودن رویداد به تقویم
     fun addCalendarEvent(title: String, hour: Int, minute: Int): Pair<Boolean, String> {
         return try {
             val beginTime = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, hour)
                 set(Calendar.MINUTE, minute)
             }.timeInMillis
-            val endTime = beginTime + 60 * 60 * 1000 // یک ساعت بعد
-
+            val endTime = beginTime + 60 * 60 * 1000
+            
             val intent = Intent(Intent.ACTION_INSERT).apply {
                 data = CalendarContract.Events.CONTENT_URI
                 putExtra(CalendarContract.Events.TITLE, title)
@@ -79,7 +80,6 @@ class Actions(private val ctx: Context) {
         } catch (e: Exception) { false to "خطا در ثبت تقویم." }
     }
 
-    // ابزار جدید: پخش موسیقی
     fun playMusic(): Pair<Boolean, String> {
         return try {
             val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
