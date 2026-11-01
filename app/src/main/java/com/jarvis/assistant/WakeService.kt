@@ -1,43 +1,28 @@
 package com.jarvis.assistant
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
+import android.app.*
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.media.AudioManager
-import android.os.BatteryManager
-import android.os.Build
-import android.os.Bundle
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
+import android.net.ConnectivityManager
+import android.os.*
 import android.provider.Settings
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.speech.*
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.core.app.ServiceCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.*
 import kotlin.math.abs
 
 class WakeService : Service() {
@@ -253,11 +238,9 @@ class WakeService : Service() {
         }
     }
 
-    // حالت آفلاین: اگر اینترنت نبود، دستورات ساده رو خودش اجرا میکنه
     private fun tryOfflineCommand(text: String): Boolean {
         val t = text.lowercase()
         return when {
-            t.contains("آلارم") || t.contains("زنگ") -> { speak("قربان، برای تنظیم آلارم به اینترنت نیاز دارم."); true }
             t.contains("وای فای") || t.contains("وای‌فای") -> {
                 val enable = !t.contains("خاموش")
                 actions.toggleWifi(enable)
@@ -308,8 +291,6 @@ class WakeService : Service() {
         thinking = true
         stopRec()
         
-        // قبل از رفتن به هوش مصنوعی، چک میکنیم آیا اینترنت داریم یا نه
-        // و آیا این دستور ساده است که بشه آفلاین اجرا کرد
         if (!isNetworkAvailable()) {
             if (tryOfflineCommand(text)) {
                 thinking = false
@@ -333,9 +314,9 @@ class WakeService : Service() {
     }
 
     private fun isNetworkAvailable(): Boolean {
-        val connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        val activeNetwork = connectivityManager.activeNetworkInfo
-        return activeNetwork?.isConnected == true
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        @Suppress("DEPRECATION")
+        return cm.activeNetworkInfo?.isConnected == true
     }
 
     private suspend fun handleReply(r: BrainReply) {
@@ -384,4 +365,50 @@ class WakeService : Service() {
         wm = w
         val d = resources.displayMetrics.density
         val lp = WindowManager.LayoutParams(
-            (180 * d).toInt(), (240 * d).toInt(), WindowManager.LayoutParams.TYPE
+            (180 * d).toInt(), (240 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = (16 * d).toInt(); y = (200 * d).toInt() }
+        
+        val v = AvatarView(this)
+        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
+        v.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false; true }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (e.rawX - sx).toInt(); val dy = (e.rawY - sy).toInt()
+                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
+                    if (moved) { lp.x = ox + dx; lp.y = oy + dy; w.updateViewLayout(v, lp) }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    )
+                    true
+                }
+                else -> false
+            }
+        }
+        w.addView(v, lp)
+        avatar = v
+    }
+
+    private fun hideAvatar() {
+        avatar?.let { runCatching { wm?.removeView(it) } }
+        avatar = null
+    }
+
+    override fun onDestroy() {
+        setMute(false)
+        AvatarState.speaking = false
+        instance = null
+        main.removeCallbacksAndMessages(null)
+        scope.cancel()
+        runCatching { rec?.destroy() }
+        runCatching { tts?.shutdown() }
+        hideAvatar()
+        super.onDestroy()
+    }
+}
