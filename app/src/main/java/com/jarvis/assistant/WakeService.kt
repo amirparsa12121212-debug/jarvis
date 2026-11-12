@@ -86,7 +86,7 @@ class WakeService : Service() {
         tts = TextToSpeech(this) { st ->
             main.post {
                 if (st == TextToSpeech.SUCCESS) setupVoice()
-                restartSoon(300) // زمان انتظار کمتر
+                restartSoon(300)
             }
         }
         
@@ -102,7 +102,7 @@ class WakeService : Service() {
     fun resume() {
         paused = false
         if (avatarWanted) showAvatar()
-        if (!speaking && !thinking) restartSoon(300) // زمان انتظار کمتر
+        if (!speaking && !thinking) restartSoon(300)
     }
 
     private fun setMute(on: Boolean) {
@@ -119,8 +119,8 @@ class WakeService : Service() {
         val r = t.setLanguage(loc)
         ttsOk = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
         
-        t.setPitch(1.2f) // صدای ملایم تر برای ربات سفید
-        t.setSpeechRate(1.1f) // سریع تر
+        t.setPitch(1.2f)
+        t.setSpeechRate(1.1f)
         
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) { AvatarState.speaking = true; avatar?.invalidate() }
@@ -143,7 +143,7 @@ class WakeService : Service() {
             avatar?.invalidate()
             val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u")
             if (res != TextToSpeech.SUCCESS) { speaking = false; AvatarState.speaking = false; afterSpeech() }
-        }, 100) // زمان انتظار کمتر
+        }, 100)
     }
 
     private fun spoken(id: String?) {
@@ -156,7 +156,7 @@ class WakeService : Service() {
 
     private fun afterSpeech() {
         if (!avatarWanted) hideAvatar()
-        restartSoon(200) // زمان انتظار کمتر
+        restartSoon(200)
     }
 
     private fun restartSoon(ms: Long = 500) { main.removeCallbacks(restart); main.postDelayed(restart, ms) }
@@ -194,7 +194,7 @@ class WakeService : Service() {
         override fun onEvent(t: Int, b: Bundle?) {}
         override fun onError(e: Int) {
             if (e == 9) { stopSelf(); return }
-            restartSoon(if (e == 8) 1000 else 250) // سرعت بیشتر
+            restartSoon(if (e == 8) 1000 else 250)
         }
         override fun onResults(b: Bundle?) {
             val list = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
