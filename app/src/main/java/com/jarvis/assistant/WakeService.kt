@@ -424,4 +424,6 @@ class WakeService : Service() {
         runCatching { rec?.destroy() }
         runCatching { tts?.shutdown() }
         hideAvatar()
-        super
+        super.onDestroy()
+    }
+}
