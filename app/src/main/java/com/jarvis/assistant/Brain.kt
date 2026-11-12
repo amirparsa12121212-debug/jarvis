@@ -33,7 +33,8 @@ object Brain {
     fun ask(apiKey: String, model: String, system: String, history: JSONArray, imageBase64: String? = null): BrainReply {
         if (apiKey.isBlank()) throw Exception("کلید API وارد نشده است.")
         
-        val url = URL("https://openrouter.ai/api/v1/chat/completions")
+        // آدرس سرور دیپ سیک
+        val url = URL("https://api.deepseek.com/chat/completions")
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.connectTimeout = 30000
@@ -43,18 +44,14 @@ object Brain {
         conn.setRequestProperty("Content-Type", "application/json")
         conn.setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
         
-        val body = JSONObject().put("model", model)
+        // مدل دیپ سیک
+        val body = JSONObject().put("model", "deepseek-chat")
         
         if (imageBase64 != null) {
+            // دیپ سیک فعلا قابلیت دیدن عکس رو نداره، برای همین فقط یه پیام متنی میفرستیم
             val messagesArray = JSONArray()
             messagesArray.put(JSONObject().put("role", "system").put("content", system))
-            
-            val userMessage = JSONObject().put("role", "user")
-            val contentArray = JSONArray()
-            contentArray.put(JSONObject().put("type", "text").put("text", "این عکس رو تحلیل کن."))
-            contentArray.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")))
-            userMessage.put("content", contentArray)
-            messagesArray.put(userMessage)
+            messagesArray.put(JSONObject().put("role", "user").put("content", "من یه عکس فرستادم ولی تو الان نمیتونی ببینیش."))
             body.put("messages", messagesArray)
         } else {
             body.put("messages", history)
