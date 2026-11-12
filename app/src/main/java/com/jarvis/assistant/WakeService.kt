@@ -86,7 +86,7 @@ class WakeService : Service() {
         tts = TextToSpeech(this) { st ->
             main.post {
                 if (st == TextToSpeech.SUCCESS) setupVoice()
-                restartSoon(500)
+                restartSoon(300) // زمان انتظار کمتر
             }
         }
         
@@ -102,7 +102,7 @@ class WakeService : Service() {
     fun resume() {
         paused = false
         if (avatarWanted) showAvatar()
-        if (!speaking && !thinking) restartSoon(600)
+        if (!speaking && !thinking) restartSoon(300) // زمان انتظار کمتر
     }
 
     private fun setMute(on: Boolean) {
@@ -119,8 +119,8 @@ class WakeService : Service() {
         val r = t.setLanguage(loc)
         ttsOk = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
         
-        t.setPitch(0.7f)
-        t.setSpeechRate(0.9f)
+        t.setPitch(1.2f) // صدای ملایم تر برای ربات سفید
+        t.setSpeechRate(1.1f) // سریع تر
         
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) { AvatarState.speaking = true; avatar?.invalidate() }
@@ -143,7 +143,7 @@ class WakeService : Service() {
             avatar?.invalidate()
             val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u")
             if (res != TextToSpeech.SUCCESS) { speaking = false; AvatarState.speaking = false; afterSpeech() }
-        }, 300)
+        }, 100) // زمان انتظار کمتر
     }
 
     private fun spoken(id: String?) {
@@ -156,7 +156,7 @@ class WakeService : Service() {
 
     private fun afterSpeech() {
         if (!avatarWanted) hideAvatar()
-        restartSoon(300)
+        restartSoon(200) // زمان انتظار کمتر
     }
 
     private fun restartSoon(ms: Long = 500) { main.removeCallbacks(restart); main.postDelayed(restart, ms) }
@@ -194,7 +194,7 @@ class WakeService : Service() {
         override fun onEvent(t: Int, b: Bundle?) {}
         override fun onError(e: Int) {
             if (e == 9) { stopSelf(); return }
-            restartSoon(if (e == 8) 1500 else 350)
+            restartSoon(if (e == 8) 1000 else 250) // سرعت بیشتر
         }
         override fun onResults(b: Bundle?) {
             val list = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
@@ -212,7 +212,6 @@ class WakeService : Service() {
         }
         if (speaking) return
 
-        // اگر کاربر گفت "بیا"، عکس جارویس ظاهر بشه
         if (text.contains("بیا") || text.contains("ظاهر شو")) {
             avatarWanted = true
             showAvatar()
@@ -220,7 +219,6 @@ class WakeService : Service() {
             return
         }
 
-        // اگر گفت "برو" یا "ناپدید شو"، عکس مخفی بشه
         if (text.contains("برو") || text.contains("ناپدید") || text.contains("مخفی")) {
             avatarWanted = false
             hideAvatar()
@@ -251,7 +249,7 @@ class WakeService : Service() {
         val batteryPct = if (level >= 0 && scale > 0) (level * 100 / scale.toFloat()).toInt() else 100
 
         if (batteryPct <= 20) {
-            speak("قربان، توجهتون رو جلب می‌کنم. باتری گوشی به $batteryPct درصد رسیده و در حال تمام شدن است. پیشنهاد می‌کنم شارژر را وصل کنید.")
+            speak("قربان، باتری گوشی به $batteryPct درصد رسیده. لطفاً شارژر را وصل کنید.")
         }
     }
 
@@ -426,6 +424,4 @@ class WakeService : Service() {
         runCatching { rec?.destroy() }
         runCatching { tts?.shutdown() }
         hideAvatar()
-        super.onDestroy()
-    }
-}
+        super
