@@ -10,19 +10,27 @@ import android.view.View
 import kotlin.random.Random
 
 class AvatarView(context: Context) : View(context) {
-    private var faceOpen: Bitmap? = null   // عکس با دهن باز (حرف زدن)
-    private var faceClosed: Bitmap? = null // عکس با دهن بسته (سکوت)
+    private var faceOpen: Bitmap? = null
+    private var faceClosed: Bitmap? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init {
         try {
-            // لود کردن هر دو عکس
-            faceOpen = BitmapFactory.decodeResource(resources, R.drawable.jarvis_face)
-            faceClosed = BitmapFactory.decodeResource(resources, R.drawable.jarvis_face_closed)
+            // لود کردن عکس‌ها (اگر وجود نداشته باشن، ارور نمیده و فقط رسم نمیشه)
+            val openId = resources.getIdentifier("jarvis_face", "drawable", context.packageName)
+            if (openId != 0) {
+                faceOpen = BitmapFactory.decodeResource(resources, openId)
+            }
+            
+            val closedId = resources.getIdentifier("jarvis_face_closed", "drawable", context.packageName)
+            if (closedId != 0) {
+                faceClosed = BitmapFactory.decodeResource(resources, closedId)
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
+        
         glowPaint.style = Paint.Style.STROKE
         glowPaint.strokeWidth = 12f
         glowPaint.color = Color.parseColor("#00E5FF")
@@ -36,9 +44,7 @@ class AvatarView(context: Context) : View(context) {
         val w = width.toFloat()
         val h = height.toFloat()
 
-        // انتخاب عکس بر اساس وضعیت صحبت کردن
         val bmpToDraw = if (AvatarState.speaking) {
-            // برای اینکه حس طبیعی بودن بده، تصادفی بین باز و بسته سوییچ میکنیم
             if (Random.nextBoolean()) faceOpen ?: faceClosed else faceClosed ?: faceOpen
         } else {
             faceClosed ?: faceOpen
@@ -49,14 +55,11 @@ class AvatarView(context: Context) : View(context) {
             canvas.drawBitmap(scaled, 0f, 0f, paint)
         }
 
-        // افکت نوری هنگام صحبت
         if (AvatarState.speaking) {
             val pulse = (System.currentTimeMillis() % 800) / 800f
             val alpha = (255 * (1f - pulse)).toInt()
             glowPaint.alpha = alpha
             canvas.drawRoundRect(0f, 0f, w, h, 30f, 30f, glowPaint)
-            
-            // برای اینکه انیمیشن لب‌ها سریع عوض بشه، مدام درخواست رسم مجدد می‌کنیم
             postInvalidateDelayed(100) 
         }
     }
