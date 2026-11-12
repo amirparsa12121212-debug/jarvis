@@ -1,91 +1,68 @@
 package com.jarvis.assistant
 
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.view.View
+import kotlin.random.Random
 
-data class ToolCall(val name: String, val input: JSONObject)
-data class BrainReply(val text: String, val calls: List<ToolCall>)
+class AvatarView(context: Context) : View(context) {
+    private var faceOpen: Bitmap? = null   // عکس با دهن باز (حرف زدن)
+    private var faceClosed: Bitmap? = null // عکس با دهن بسته (سکوت)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-object Brain {
-    private fun s(d: String) = JSONObject().put("type", "string").put("description", d)
-    private fun n(d: String) = JSONObject().put("type", "number").put("description", d)
+    init {
+        try {
+            // لود کردن هر دو عکس
+            faceOpen = BitmapFactory.decodeResource(resources, R.drawable.jarvis_face)
+            faceClosed = BitmapFactory.decodeResource(resources, R.drawable.jarvis_face_closed)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        glowPaint.style = Paint.Style.STROKE
+        glowPaint.strokeWidth = 12f
+        glowPaint.color = Color.parseColor("#00E5FF")
+        glowPaint.setShadowLayer(20f, 0f, 0f, Color.parseColor("#00E5FF"))
+        setLayerType(LAYER_TYPE_SOFTWARE, glowPaint)
+    }
 
-    private fun tool(name: String, desc: String, props: JSONObject, req: List<String> = emptyList()) =
-        JSONObject().put("type", "function")
-            .put("function", JSONObject().put("name", name).put("description", desc)
-                .put("parameters", JSONObject().put("type", "object").put("properties", props).put("required", JSONArray(req))))
-
-    private fun tools() = JSONArray()
-        .put(tool("call_contact", "تماس با مخاطب", JSONObject().put("name", s("نام مخاطب")), listOf("name")))
-        .put(tool("send_sms", "ارسال پیامک", JSONObject().put("name", s("نام مخاطب")).put("text", s("متن پیام")), listOf("name", "text")))
-        .put(tool("open_app", "باز کردن اپلیکیشن", JSONObject().put("app_name", s("نام اپ")), listOf("app_name")))
-        .put(tool("set_alarm", "تنظیم ساعت", JSONObject().put("hour", n("ساعت")).put("minute", n("دقیقه")), listOf("hour", "minute")))
-        .put(tool("set_timer", "تایمر معکوس", JSONObject().put("seconds", n("ثانیه")), listOf("seconds")))
-        .put(tool("toggle_wifi", "روشن یا خاموش کردن وای‌فای", JSONObject().put("enable", JSONObject().put("type", "boolean").put("description", "true برای روشن، false برای خاموش")), listOf("enable")))
-        .put(tool("toggle_bluetooth", "روشن یا خاموش کردن بلوتوث", JSONObject().put("enable", JSONObject().put("type", "boolean").put("description", "true برای روشن، false برای خاموش")), listOf("enable")))
-        .put(tool("set_brightness", "تغییر روشنایی صفحه", JSONObject().put("level", n("میزان روشنایی بین 0 تا 255")), listOf("level")))
-        .put(tool("remember", "ذخیره اطلاعات مهم کاربر", JSONObject().put("fact", s("جمله کوتاه")), listOf("fact")))
-        .put(tool("add_calendar_event", "ثبت رویداد در تقویم", JSONObject().put("title", s("عنوان رویداد")).put("hour", n("ساعت")).put("minute", n("دقیقه")), listOf("title", "hour", "minute")))
-        .put(tool("play_music", "پخش موسیقی", JSONObject()))
-
-    fun ask(apiKey: String, model: String, system: String, history: JSONArray, imageBase64: String? = null): BrainReply {
-        if (apiKey.isBlank()) throw Exception("کلید API وارد نشده است.")
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
         
-        // آدرس سرور دیپ سیک
-        val url = URL("https://api.deepseek.com/chat/completions")
-        val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 30000
-        conn.readTimeout = 30000
-        conn.doOutput = true
-        
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
-        
-        // مدل دیپ سیک
-        val body = JSONObject().put("model", "deepseek-chat")
-        
-        if (imageBase64 != null) {
-            // دیپ سیک فعلا قابلیت دیدن عکس رو نداره، برای همین فقط یه پیام متنی میفرستیم
-            val messagesArray = JSONArray()
-            messagesArray.put(JSONObject().put("role", "system").put("content", system))
-            messagesArray.put(JSONObject().put("role", "user").put("content", "من یه عکس فرستادم ولی تو الان نمیتونی ببینیش."))
-            body.put("messages", messagesArray)
+        val w = width.toFloat()
+        val h = height.toFloat()
+
+        // انتخاب عکس بر اساس وضعیت صحبت کردن
+        val bmpToDraw = if (AvatarState.speaking) {
+            // برای اینکه حس طبیعی بودن بده، تصادفی بین باز و بسته سوییچ میکنیم
+            if (Random.nextBoolean()) faceOpen ?: faceClosed else faceClosed ?: faceOpen
         } else {
-            body.put("messages", history)
-            body.put("tools", tools())
-            body.put("tool_choice", "auto")
+            faceClosed ?: faceOpen
         }
 
-        val outputStream = conn.outputStream
-        outputStream.write(body.toString().toByteArray(Charsets.UTF_8))
-        outputStream.flush()
-        outputStream.close()
-
-        val responseCode = conn.responseCode
-        if (responseCode != 200) {
-            val errorStream = conn.errorStream?.bufferedReader()?.use { it.readText() }
-            throw Exception("خطای سرور ($responseCode): $errorStream")
+        bmpToDraw?.let { bmp ->
+            val scaled = Bitmap.createScaledBitmap(bmp, width, height, true)
+            canvas.drawBitmap(scaled, 0f, 0f, paint)
         }
 
-        val response = conn.inputStream.bufferedReader().use { it.readText() }
-        val jsonResponse = JSONObject(response)
-        val message = jsonResponse.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
-        
-        val replyText = message.optString("content", "")
-        val calls = mutableListOf<ToolCall>()
-        
-        if (message.has("tool_calls")) {
-            val toolCallsArray = message.getJSONArray("tool_calls")
-            for (i in 0 until toolCallsArray.length()) {
-                val call = toolCallsArray.getJSONObject(i)
-                val function = call.getJSONObject("function")
-                calls.add(ToolCall(function.getString("name"), JSONObject(function.getString("arguments"))))
-            }
+        // افکت نوری هنگام صحبت
+        if (AvatarState.speaking) {
+            val pulse = (System.currentTimeMillis() % 800) / 800f
+            val alpha = (255 * (1f - pulse)).toInt()
+            glowPaint.alpha = alpha
+            canvas.drawRoundRect(0f, 0f, w, h, 30f, 30f, glowPaint)
+            
+            // برای اینکه انیمیشن لب‌ها سریع عوض بشه، مدام درخواست رسم مجدد می‌کنیم
+            postInvalidateDelayed(100) 
         }
-        
-        return BrainReply(replyText, calls)
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        invalidate()
     }
 }
