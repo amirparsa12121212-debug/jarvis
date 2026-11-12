@@ -58,7 +58,6 @@ class MainActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             && WakeService.instance == null
         ) {
-            // استفاده از startForegroundService برای اجرای دائمی
             ContextCompat.startForegroundService(this, Intent(this, WakeService::class.java))
         }
     }
@@ -129,12 +128,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         floating = FloatingService.running
-        // فقط وقتی اپ بازه، سرویس پس‌زمینه رو متوقف نکن
         if (permsDone) nextSetupStep()
     }
 
-    // تغییر مهم: وقتی از اپ خارج میشی، سرویس متوقف نشه
     override fun onPause() {
+        if (!shuttingDown) WakeService.instance?.resume()
         super.onPause()
     }
 
