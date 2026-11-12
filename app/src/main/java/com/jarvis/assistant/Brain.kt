@@ -27,7 +27,6 @@ object Brain {
         .put(tool("toggle_bluetooth", "روشن یا خاموش کردن بلوتوث", JSONObject().put("enable", JSONObject().put("type", "boolean").put("description", "true برای روشن، false برای خاموش")), listOf("enable")))
         .put(tool("set_brightness", "تغییر روشنایی صفحه", JSONObject().put("level", n("میزان روشنایی بین 0 تا 255")), listOf("level")))
         .put(tool("remember", "ذخیره اطلاعات مهم کاربر", JSONObject().put("fact", s("جمله کوتاه")), listOf("fact")))
-        // ابزارهای جدید
         .put(tool("add_calendar_event", "ثبت رویداد در تقویم", JSONObject().put("title", s("عنوان رویداد")).put("hour", n("ساعت")).put("minute", n("دقیقه")), listOf("title", "hour", "minute")))
         .put(tool("play_music", "پخش موسیقی", JSONObject()))
 
@@ -52,7 +51,7 @@ object Brain {
             
             val userMessage = JSONObject().put("role", "user")
             val contentArray = JSONArray()
-            contentArray.put(JSONObject().put("type", "text").put("text", "این عکس رو تحلیل کن، متن‌هاش رو بخون یا اشیاش رو تشخیص بده و به فارسی جواب بده."))
+            contentArray.put(JSONObject().put("type", "text").put("text", "این عکس رو تحلیل کن."))
             contentArray.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")))
             userMessage.put("content", contentArray)
             messagesArray.put(userMessage)
