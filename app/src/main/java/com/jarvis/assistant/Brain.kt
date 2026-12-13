@@ -19,7 +19,7 @@ object Brain {
 
     private fun tools() = JSONArray()
         .put(tool("call_contact", "تماس با مخاطب", JSONObject().put("name", s("نام مخاطب")), listOf("name")))
-        .put(tool("send_sms", "ارسال پیامک", JSONObject().put("name", s("نام مخاطب")).put("text", s("متن پیام")), listOf("name", "text")))
+        .put(tool("send_sms", "ارسال پیامک", JSONObject().put("name", s("نام مخاطب")).put("message", s("متن پیام")), listOf("name", "message")))
         .put(tool("open_app", "باز کردن اپلیکیشن", JSONObject().put("app_name", s("نام اپ")), listOf("app_name")))
         .put(tool("set_alarm", "تنظیم ساعت", JSONObject().put("hour", n("ساعت")).put("minute", n("دقیقه")), listOf("hour", "minute")))
         .put(tool("set_timer", "تایمر معکوس", JSONObject().put("seconds", n("ثانیه")), listOf("seconds")))
@@ -37,8 +37,8 @@ object Brain {
         val url = URL("https://openrouter.ai/api/v1/chat/completions")
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
-        conn.connectTimeout = 30000
-        conn.readTimeout = 30000
+        conn.connectTimeout = 12000
+        conn.readTimeout = 20000
         conn.doOutput = true
         
         conn.setRequestProperty("Content-Type", "application/json")
