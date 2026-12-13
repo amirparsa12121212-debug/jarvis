@@ -86,7 +86,7 @@ class Memory(ctx: Context) {
             if (savedFacts.isNotEmpty()) {
                 append("اطلاعاتی که کاربر خواسته به خاطر بسپارم: ")
                 append(savedFacts.joinToString("؛ "))
-                append("\\n")
+                append("\n")
             }
             if (savedNotes.isNotEmpty()) {
                 append("یادداشت‌های اخیر کاربر: ")
