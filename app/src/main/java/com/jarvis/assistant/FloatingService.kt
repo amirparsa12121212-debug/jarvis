@@ -36,14 +36,14 @@ class OrbView(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val cx = width / 2f; val cy = height / 2f; val r = min(cx, cy) - 4f
         p.style = Paint.Style.FILL; p.color = Color.parseColor("#E0020B12"); c.drawCircle(cx, cy, r, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.parseColor("#00E5FF"); c.drawCircle(cx, cy, r, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.parseColor("#00E676"); c.drawCircle(cx, cy, r, p)
         val rect = RectF(cx - r * .72f, cy - r * .72f, cx + r * .72f, cy + r * .72f)
         p.strokeWidth = 5f
         for (k in 0 until 3) c.drawArc(rect, angle + k * 120f, 70f, false, p)
         val rect2 = RectF(cx - r * .45f, cy - r * .45f, cx + r * .45f, cy + r * .45f)
         p.strokeWidth = 3f
         for (k in 0 until 2) c.drawArc(rect2, -angle * 1.5f + k * 180f, 100f, false, p)
-        p.style = Paint.Style.FILL; p.color = Color.parseColor("#B5F6FF"); c.drawCircle(cx, cy, r * .16f, p)
+        p.style = Paint.Style.FILL; p.color = Color.parseColor("#C8FFD9"); c.drawCircle(cx, cy, r * .16f, p)
     }
 }
 
