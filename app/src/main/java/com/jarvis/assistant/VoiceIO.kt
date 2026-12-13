@@ -68,8 +68,8 @@ class VoiceIO(
             cbError("صدای این زبان روی گوشی نصب نیست (تنظیمات > Text-to-speech)")
             done(); return
         }
-        t.setPitch(0.85f)
-        t.setSpeechRate(0.93f)
+        t.setPitch(1.0f)
+        t.setSpeechRate(0.94f)
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) { AvatarState.speaking = true }
             override fun onDone(id: String?) { done() }
@@ -77,7 +77,8 @@ class VoiceIO(
             override fun onError(id: String?) { done() }
         })
         AvatarState.speaking = true
-        t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+        val result = t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-${System.currentTimeMillis()}")
+        if (result == TextToSpeech.ERROR) done()
     }
 
     fun destroy() { rec?.destroy(); tts?.shutdown(); AvatarState.speaking = false }
