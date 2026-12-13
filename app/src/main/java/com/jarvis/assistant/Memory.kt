@@ -71,12 +71,12 @@ class Memory(ctx: Context) {
         if (note.isBlank()) return
         val current = notes().toMutableList()
         current.add(note.trim())
-        prefs.edit().putString("notes", current.takeLast(200).joinToString("\\n")).apply()
+        prefs.edit().putString("notes", current.takeLast(200).joinToString("\n")).apply()
     }
 
     fun notes(): List<String> {
         val value = prefs.getString("notes", "") ?: ""
-        return value.split("\\n").filter { it.isNotBlank() }
+        return value.split("\n").filter { it.isNotBlank() }
     }
 
     fun clear() {
