@@ -43,7 +43,17 @@ class WakeService : Service() {
     private var speaking = false
     private var thinking = false
     private var paused = false
+    private var conversationActive = false
     private var pendingConfirm: Pending? = null
+    private val conversationEnd = Runnable {
+        if (speaking || thinking) {
+            main.postDelayed(conversationEnd, 5000)
+        } else {
+            conversationActive = false
+            avatarWanted = false
+            hideAvatar()
+        }
+    }
     private var avatar: AvatarView? = null
     private var avatarWanted = false
     private var wm: WindowManager? = null
@@ -221,6 +231,18 @@ class WakeService : Service() {
         }
         if (speaking) return
 
+        val normalized = text.replace('ي', 'ی').replace('ك', 'ک').trim()
+        val wakeWord = normalized.startsWith("جارویس") || normalized.startsWith("هی جارویس")
+        if (!conversationActive && !wakeWord) {
+            restartSoon(200)
+            return
+        }
+
+        conversationActive = true
+        avatarWanted = true
+        showAvatar()
+        main.removeCallbacks(conversationEnd)
+        main.postDelayed(conversationEnd, 18000)
         processCommand(text)
     }
 
