@@ -24,24 +24,29 @@ class LocalCommandRouter(
     private val actions: Actions = Actions(context)
 ) {
     fun execute(rawText: String): LocalCommandResult? {
-        val text = normalize(rawText)
+        var text = normalize(rawText)
         if (text.isBlank()) return null
 
-        if (matches(text, "جارویس بزرگ شو", "بزرگ شو", "تمام صفحه شو", "حالت تمام صفحه")) {
+        text = text.removePrefix("هی جارویس ").removePrefix("جارویس ").trim()
+        if (text == "جارویس" || text == "هی جارویس") {
+            return LocalCommandResult("بفرمایید، گوش می‌دهم.")
+        }
+
+        if (matches(text, "بزرگ شو", "تمام صفحه شو", "حالت تمام صفحه")) {
             openMainActivity(true)
             return LocalCommandResult("حالت تمام‌صفحه فعال شد.", LocalCommandAction.FULL_SCREEN)
         }
 
-        if (matches(text, "جارویس کوچک شو", "کوچک شو", "حالت شناور", "از تمام صفحه خارج شو")) {
+        if (matches(text, "کوچک شو", "حالت شناور", "از تمام صفحه خارج شو")) {
             openMainActivity(false)
             return LocalCommandResult("به حالت شناور برگشتم.", LocalCommandAction.EXIT_FULL_SCREEN)
         }
 
-        if (matches(text, "جارویس بیا", "ظاهر شو", "جارویس ظاهر شو", "بیا جارویس")) {
+        if (matches(text, "بیا", "ظاهر شو")) {
             return LocalCommandResult("اینجام. آماده‌ام.", LocalCommandAction.SHOW_AVATAR)
         }
 
-        if (matches(text, "جارویس مخفی شو", "مخفی شو", "ناپدید شو", "پنهان شو", "جارویس برو کنار")) {
+        if (matches(text, "مخفی شو", "ناپدید شو", "پنهان شو", "برو کنار")) {
             return LocalCommandResult("پنهان شدم. هر وقت خواستی صدایم کن.", LocalCommandAction.HIDE_AVATAR)
         }
 
