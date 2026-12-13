@@ -101,6 +101,17 @@ class WakeService : Service() {
     }
 
     fun pause() { paused = true; stopRec(); setMute(false); hideAvatar() }
+
+    fun showAvatarFromUi() {
+        avatarWanted = true
+        showAvatar()
+    }
+
+    fun hideAvatarFromUi() {
+        avatarWanted = false
+        hideAvatar()
+    }
+
     fun resume() {
         paused = false
         if (avatarWanted) showAvatar()
