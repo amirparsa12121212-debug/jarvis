@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.ByteArrayOutputStream
+import kotlin.math.cos
+import kotlin.math.sin
 
 val Cyan = Color(0xFF00E5FF)
 val Bg = Color(0xFF02070D)
@@ -59,9 +61,118 @@ fun JarvisApp(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () -> 
 }
 
 @Composable
-fun AvatarBox() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("J.A.R.V.I.S", color = Cyan, fontFamily = FontFamily.Monospace)
+fun AvatarBox(mode: Mode = Mode.IDLE) {
+    val rotationDuration = when (mode) {
+        Mode.IDLE -> 9000
+        Mode.LISTENING -> 2800
+        Mode.THINKING -> 1700
+        Mode.SPEAKING -> 1200
+    }
+    val transition = rememberInfiniteTransition(label = "jarvis_particle_orb")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(rotationDuration, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "orb_rotation"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = when (mode) {
+            Mode.SPEAKING -> 1.12f
+            Mode.THINKING -> 1.07f
+            Mode.LISTENING -> 1.04f
+            Mode.IDLE -> 1.015f
+        },
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (mode == Mode.IDLE) 2400 else 650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb_pulse"
+    )
+    val tilt by transition.animateFloat(
+        initialValue = -0.10f,
+        targetValue = 0.10f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (mode == Mode.IDLE) 4200 else 1000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb_tilt"
+    )
+
+    Canvas(Modifier.fillMaxSize()) {
+        val c = center
+        val radius = size.minDimension * 0.34f
+        val glowAlpha = if (mode == Mode.SPEAKING) 0.34f else 0.22f
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Cyan.copy(alpha = glowAlpha * pulse),
+                    Color(0xFF7048FF).copy(alpha = 0.13f),
+                    Color.Transparent
+                ),
+                center = c,
+                radius = radius * 1.75f
+            ),
+            radius = radius * 1.75f,
+            center = c
+        )
+
+        rotate(rotation * 0.24f, c) {
+            drawOval(
+                color = Cyan.copy(alpha = 0.24f),
+                topLeft = Offset(c.x - radius * 1.18f, c.y - radius * 0.40f),
+                size = Size(radius * 2.36f, radius * 0.80f),
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+        }
+        rotate(-rotation * 0.17f, c) {
+            drawOval(
+                color = Color(0xFFAC8BFF).copy(alpha = 0.30f),
+                topLeft = Offset(c.x - radius * 1.08f, c.y - radius * 0.52f),
+                size = Size(radius * 2.16f, radius * 1.04f),
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
+
+        val angle = rotation * (Math.PI.toFloat() / 180f)
+        for (latStep in -6..6) {
+            val latitude = latStep * 0.235f
+            val cosLatitude = cos(latitude)
+            val sinLatitude = sin(latitude)
+            for (lonStep in 0 until 28) {
+                val longitude = lonStep * (2f * Math.PI.toFloat() / 28f) + angle
+                val x3 = cosLatitude * sin(longitude)
+                val z3 = cosLatitude * cos(longitude)
+                val y3 = sinLatitude + z3 * tilt
+                val depth = ((z3 + 1f) / 2f).coerceIn(0f, 1f)
+                val perspective = 0.80f + depth * 0.20f
+                val px = c.x + x3 * radius * perspective * pulse
+                val py = c.y + y3 * radius * perspective * pulse
+                val alpha = (0.16f + depth * 0.80f).coerceIn(0.12f, 0.96f)
+                val dotSize = (0.9f + depth * 2.2f) *
+                    if (mode == Mode.SPEAKING) 1.18f else 1f
+                val dotColor = if ((latStep + lonStep) % 6 == 0) {
+                    Color(0xFFB99CFF)
+                } else {
+                    Cyan
+                }
+                drawCircle(
+                    color = dotColor.copy(alpha = alpha),
+                    radius = dotSize.dp.toPx(),
+                    center = Offset(px, py)
+                )
+            }
+        }
+
+        drawCircle(
+            color = Color.White.copy(alpha = if (mode == Mode.SPEAKING) 0.18f else 0.09f),
+            radius = radius * 0.13f * pulse,
+            center = c
+        )
     }
 }
 
@@ -96,7 +207,7 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
         Box(
             Modifier.fillMaxWidth().height(280.dp).clickable { vm.toggleListening() },
             contentAlignment = Alignment.Center
-        ) { AvatarBox() }
+        ) { AvatarBox(mode) }
         Text(
             if (err.isNotEmpty()) err else when (mode) {
                 Mode.IDLE -> "برای صحبت روی تصویر لمس کن"
