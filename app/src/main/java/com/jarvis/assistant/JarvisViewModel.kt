@@ -125,7 +125,7 @@ $facts
 
         if (!hasNetwork()) {
             mode.value = Mode.THINKING
-            LocalBrain.send(cleanText) { answer, localError ->
+            LocalBrain.send(cleanText, store.offlineContext()) { answer, localError ->
                 if (!answer.isNullOrBlank()) say(answer)
                 else say(localError ?: "مغز آفلاین هنوز آماده نیست.")
             }
@@ -140,7 +140,7 @@ $facts
                 val reply = withContext(Dispatchers.IO) { Brain.ask(apiKey, model, sys, h) }
                 handle(reply)
             } catch (e: Exception) {
-                LocalBrain.send(cleanText) { localAnswer, localError ->
+                LocalBrain.send(cleanText, store.offlineContext()) { localAnswer, localError ->
                     if (!localAnswer.isNullOrBlank()) say(localAnswer)
                     else {
                         error.value = localError ?: (e.message ?: "خطای ناشناخته")
