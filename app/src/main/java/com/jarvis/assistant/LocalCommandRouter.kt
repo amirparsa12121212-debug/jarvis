@@ -129,7 +129,7 @@ class LocalCommandRouter(
                 else -> ch
             }
         }
-        return digits.lowercase(Locale.ROOT)
+        return digits.joinToString("").lowercase(Locale.ROOT)
             .replace('ي', 'ی')
             .replace('ك', 'ک')
             .replace(Regex("[\\u200c\\s]+"), " ")
