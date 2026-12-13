@@ -17,6 +17,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -97,6 +98,14 @@ object LocalBrain {
             busy = true
             try {
                 initialize(app, spec, modelFile, onState)
+            } catch (e: Exception) {
+                publish(
+                    Snapshot(
+                        title = "راه‌اندازی مغز آفلاین ناموفق بود",
+                        canDownload = true,
+                        error = e.message ?: "خطای ناشناخته"
+                    ), onState
+                )
             } finally {
                 busy = false
             }
@@ -310,10 +319,11 @@ object LocalBrain {
             loaded = cpuEngine
         }
 
-        val newConversation = loaded.createConversation(
+        val readyEngine = checkNotNull(loaded)
+        val newConversation = readyEngine.createConversation(
             ConversationConfig(systemInstruction = Contents.of(instruction))
         )
-        engine = loaded
+        engine = readyEngine
         conversation = newConversation
         publish(
             Snapshot(
