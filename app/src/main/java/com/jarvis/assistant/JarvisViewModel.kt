@@ -103,9 +103,11 @@ $facts
         val localResult = runCatching { localCommands.execute(cleanText) }.getOrNull()
         if (localResult != null) {
             when (localResult.action) {
+                LocalCommandAction.SHOW_AVATAR -> WakeService.instance?.showAvatarFromUi()
+                LocalCommandAction.HIDE_AVATAR -> WakeService.instance?.hideAvatarFromUi()
                 LocalCommandAction.FULL_SCREEN -> setFullScreen(true)
                 LocalCommandAction.EXIT_FULL_SCREEN -> setFullScreen(false)
-                else -> Unit
+                LocalCommandAction.NONE -> Unit
             }
             say(localResult.response)
             return
