@@ -162,7 +162,8 @@ class WakeService : Service() {
             setMute(false)
             AvatarState.speaking = true
             avatar?.invalidate()
-            val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u")
+            val utteranceId = "jarvis-${System.currentTimeMillis()}"
+            val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             if (res != TextToSpeech.SUCCESS) { speaking = false; AvatarState.speaking = false; afterSpeech() }
         }, 100)
     }
@@ -228,15 +229,12 @@ class WakeService : Service() {
 
     private fun handleHeard(list: List<String>) {
         val text = list.firstOrNull()?.trim() ?: return
-        val p = pendingConfirm
-        if (p != null) {
-            answerConfirm(p, list)
-            return
-        }
         if (speaking) return
 
         val normalized = text.replace('ي', 'ی').replace('ك', 'ک').trim()
-        val wakeWord = normalized.startsWith("جارویس") || normalized.startsWith("هی جارویس")
+        val wakeWord = normalized == "جارویس" || normalized.startsWith("جارویس ") ||
+            normalized.startsWith("جارویس،") || normalized == "هی جارویس" ||
+            normalized.startsWith("هی جارویس ")
         if (!conversationActive && !wakeWord) {
             restartSoon(200)
             return
@@ -247,6 +245,12 @@ class WakeService : Service() {
         showAvatar()
         main.removeCallbacks(conversationEnd)
         main.postDelayed(conversationEnd, 18000)
+
+        val p = pendingConfirm
+        if (p != null) {
+            answerConfirm(p, list)
+            return
+        }
         processCommand(text)
     }
 
