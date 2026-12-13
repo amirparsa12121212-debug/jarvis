@@ -35,7 +35,7 @@ class AvatarView(context: Context) : View(context) {
         
         glowPaint.style = Paint.Style.STROKE
         glowPaint.strokeWidth = 10f
-        glowPaint.color = Color.parseColor("#00E5FF")
+        glowPaint.color = Color.parseColor("#00E676")
         glowPaint.setShadowLayer(15f, 0f, 0f, Color.parseColor("#00E5FF"))
         setLayerType(LAYER_TYPE_SOFTWARE, glowPaint)
     }
