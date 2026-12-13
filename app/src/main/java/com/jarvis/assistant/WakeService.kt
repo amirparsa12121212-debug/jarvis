@@ -36,6 +36,7 @@ class WakeService : Service() {
     private lateinit var prefs: SharedPreferences
     private lateinit var store: Memory
     private lateinit var actions: Actions
+    private lateinit var localCommands: LocalCommandRouter
     private var rec: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsOk = false
@@ -66,6 +67,7 @@ class WakeService : Service() {
         prefs = getSharedPreferences("jarvis_prefs", MODE_PRIVATE)
         store = Memory(this)
         actions = Actions(this)
+        localCommands = LocalCommandRouter(this, store, actions)
 
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("jarvis_wake", "Jarvis", NotificationManager.IMPORTANCE_LOW))
@@ -105,13 +107,9 @@ class WakeService : Service() {
         if (!speaking && !thinking) restartSoon(300)
     }
 
-    private fun setMute(on: Boolean) {
-        val am = getSystemService(AudioManager::class.java)
-        val d = if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
-        for (s in intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)) {
-            runCatching { am.adjustStreamVolume(s, d, 0) }
-        }
-    }
+    // Never mute the device's global media/notification streams.
+    // Speech recognition and TTS are coordinated by stopping/restarting the recognizer.
+    private fun setMute(on: Boolean) = Unit
 
     private fun setupVoice() {
         val t = tts ?: return
@@ -119,8 +117,8 @@ class WakeService : Service() {
         val r = t.setLanguage(loc)
         ttsOk = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
         
-        t.setPitch(1.2f)
-        t.setSpeechRate(1.1f)
+        t.setPitch(1.0f)
+        t.setSpeechRate(0.94f)
         
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) { AvatarState.speaking = true; avatar?.invalidate() }
@@ -212,20 +210,6 @@ class WakeService : Service() {
         }
         if (speaking) return
 
-        if (text.contains("بیا") || text.contains("ظاهر شو")) {
-            avatarWanted = true
-            showAvatar()
-            speak("اینجام قربان.")
-            return
-        }
-
-        if (text.contains("برو") || text.contains("ناپدید") || text.contains("مخفی")) {
-            avatarWanted = false
-            hideAvatar()
-            speak("چشم قربان.")
-            return
-        }
-
         processCommand(text)
     }
 
@@ -305,14 +289,27 @@ class WakeService : Service() {
     private fun processCommand(text: String) {
         thinking = true
         stopRec()
-        
-        if (!isNetworkAvailable()) {
-            if (tryOfflineCommand(text)) {
-                thinking = false
-                return
+
+        val local = runCatching { localCommands.execute(text) }.getOrNull()
+        if (local != null) {
+            when (local.action) {
+                LocalCommandAction.SHOW_AVATAR -> { avatarWanted = true; showAvatar() }
+                LocalCommandAction.HIDE_AVATAR -> { avatarWanted = false; hideAvatar() }
+                LocalCommandAction.FULL_SCREEN -> { avatarWanted = true; showAvatar() }
+                LocalCommandAction.EXIT_FULL_SCREEN -> { avatarWanted = true; showAvatar() }
+                LocalCommandAction.NONE -> Unit
             }
+            thinking = false
+            speak(local.response)
+            return
         }
-        
+
+        if (!isNetworkAvailable()) {
+            thinking = false
+            speak("این درخواست به مدل زبانی محلی نیاز دارد. فعلاً می‌توانم فرمان‌های آفلاین و اطلاعات ذخیره‌شده را انجام بدهم.")
+            return
+        }
+
         scope.launch {
             try {
                 val h = getHistoryJson()
@@ -323,7 +320,7 @@ class WakeService : Service() {
                 handleReply(reply)
             } catch (e: Exception) {
                 thinking = false
-                speak("مشکلی پیش اومد قربان. " + (e.message ?: "").take(60))
+                speak("ارتباط با موتور هوشمند برقرار نشد. " + (e.message ?: "").take(60))
             }
         }
     }
