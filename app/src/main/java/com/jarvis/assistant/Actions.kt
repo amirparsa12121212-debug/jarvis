@@ -13,16 +13,27 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.telephony.SmsManager
 import java.util.Calendar
+import java.util.Locale
 
 class Actions(private val ctx: Context) {
 
     fun openApp(name: String, alt: String = ""): Pair<Boolean, String> {
         val pm = ctx.packageManager
         val packages = pm.getInstalledApplications(0)
-        val target = packages.find {
-            val label = pm.getApplicationLabel(it).toString().lowercase()
-            label.contains(name.lowercase()) || (alt.isNotBlank() && label.contains(alt.lowercase()))
+        val requested = name.trim().lowercase(Locale.ROOT)
+        val aliases = when (requested) {
+            "روبیکا" -> listOf("روبیکا", "rubika")
+            "یوتیوب" -> listOf("یوتیوب", "youtube")
+            "واتساپ" -> listOf("واتساپ", "whatsapp")
+            "تلگرام" -> listOf("تلگرام", "telegram")
+            "کروم" -> listOf("کروم", "chrome", "google chrome")
+            else -> listOf(requested)
+        } + if (alt.isNotBlank()) listOf(alt.trim().lowercase(Locale.ROOT)) else emptyList()
+        val labeledApps = packages.map { app ->
+            app to pm.getApplicationLabel(app).toString().trim().lowercase(Locale.ROOT)
         }
+        val target = labeledApps.firstOrNull { (_, label) -> aliases.any { label == it } }?.first
+            ?: labeledApps.firstOrNull { (_, label) -> aliases.any { alias -> alias.isNotBlank() && label.contains(alias) } }?.first
         return if (target != null) {
             val intent = pm.getLaunchIntentForPackage(target.packageName)
             if (intent != null) {
