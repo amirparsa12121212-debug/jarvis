@@ -3,6 +3,7 @@ package com.jarvis.assistant
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,6 +35,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     val mode = MutableStateFlow(Mode.IDLE)
     val error = MutableStateFlow("")
     val pending = MutableStateFlow<Pending?>(null)
+    val isFullScreen = MutableStateFlow(false)
+    private val localCommands = LocalCommandRouter(app)
 
     // برای دیالوگ پرسیدن اسم بعد از عکس گرفتن
     var askFaceName by mutableStateOf(false)
@@ -81,10 +84,38 @@ $facts
         return historyArray
     }
 
+    fun setFullScreen(enabled: Boolean) {
+        isFullScreen.value = enabled
+    }
+
+    private fun hasNetwork(): Boolean {
+        val cm = getApplication<Application>().getSystemService(Application.CONNECTIVITY_SERVICE) as ConnectivityManager
+        @Suppress("DEPRECATION")
+        return cm.activeNetworkInfo?.isConnected == true
+    }
+
     fun send(text: String) {
         if (text.isBlank()) return
         error.value = ""
-        addMsg(Msg("user", text.trim()))
+        val cleanText = text.trim()
+        addMsg(Msg("user", cleanText))
+
+        val localResult = runCatching { localCommands.execute(cleanText) }.getOrNull()
+        if (localResult != null) {
+            when (localResult.action) {
+                LocalCommandAction.FULL_SCREEN -> setFullScreen(true)
+                LocalCommandAction.EXIT_FULL_SCREEN -> setFullScreen(false)
+                else -> Unit
+            }
+            say(localResult.response)
+            return
+        }
+
+        if (!hasNetwork()) {
+            say("این درخواست به مدل زبانی محلی نیاز دارد. فعلاً فرمان‌های آفلاین و اطلاعات ذخیره‌شده را می‌توانم انجام بدهم.")
+            return
+        }
+
         mode.value = Mode.THINKING
         viewModelScope.launch {
             try {
@@ -95,6 +126,7 @@ $facts
             } catch (e: Exception) {
                 mode.value = Mode.IDLE
                 error.value = e.message ?: "خطای ناشناخته"
+                say("ارتباط با موتور هوشمند برقرار نشد. دوباره تلاش کن.")
             }
         }
     }
@@ -145,6 +177,8 @@ $facts
             try {
                 when (c.name) {
                     "remember" -> store.addFact(inp.optString("fact"))
+                    "add_calendar_event" -> actions.addCalendarEvent(inp.optString("title"), inp.optInt("hour"), inp.optInt("minute"))
+                        .let { if (it.first) ok += it.second else bad += it.second }
                     "open_app" -> actions.openApp(inp.optString("app_name"), inp.optString("app_name_alt"))
                         .let { if (it.first) ok += it.second else bad += it.second }
                     "set_alarm" -> actions.setAlarm(inp.optInt("hour"), inp.optInt("minute"), inp.optString("label"))
