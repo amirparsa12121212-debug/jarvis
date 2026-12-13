@@ -40,7 +40,8 @@ object LocalBrain {
         val url: String,
         val expectedBytes: Long,
         val minimumBytes: Long,
-        val minimumRamBytes: Long
+        val minimumRamBytes: Long,
+        val minimumAvailableRamBytes: Long
     )
 
     private val gemma = ModelSpec(
@@ -49,7 +50,8 @@ object LocalBrain {
         url = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
         expectedBytes = 2_580_000_000L,
         minimumBytes = 2_300_000_000L,
-        minimumRamBytes = 7_500_000_000L
+        minimumRamBytes = 7_500_000_000L,
+        minimumAvailableRamBytes = 2_300_000_000L
     )
     private val qwen = ModelSpec(
         title = "Qwen3 0.6B",
@@ -57,7 +59,8 @@ object LocalBrain {
         url = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm",
         expectedBytes = 600_000_000L,
         minimumBytes = 500_000_000L,
-        minimumRamBytes = 3_000_000_000L
+        minimumRamBytes = 3_000_000_000L,
+        minimumAvailableRamBytes = 850_000_000L
     )
 
     private val executor = Executors.newSingleThreadExecutor { r ->
@@ -98,6 +101,15 @@ object LocalBrain {
             busy = true
             try {
                 initialize(app, spec, modelFile, onState)
+            } catch (e: OutOfMemoryError) {
+                System.gc()
+                publish(
+                    Snapshot(
+                        title = "RAM آزاد برای راه‌اندازی مدل کافی نیست",
+                        canDownload = true,
+                        error = "مدل سبک‌تر را می‌توان با تشخیص خودکار انتخاب کرد؛ برنامه را ببند و دوباره امتحان کن."
+                    ), onState
+                )
             } catch (e: Exception) {
                 publish(
                     Snapshot(
@@ -133,6 +145,17 @@ object LocalBrain {
                     downloadModel(spec, modelFile, onState)
                 }
                 initialize(app, spec, modelFile, onState)
+            } catch (e: OutOfMemoryError) {
+                System.gc()
+                publish(
+                    current.copy(
+                        title = "RAM آزاد برای اجرای مدل کافی نیست",
+                        ready = false,
+                        downloading = false,
+                        canDownload = true,
+                        error = "مدل روی این وضعیت حافظه اجرا نشد. برنامه را ببند و دوباره امتحان کن."
+                    ), onState
+                )
             } catch (e: Exception) {
                 publish(
                     current.copy(
@@ -149,7 +172,15 @@ object LocalBrain {
         }
     }
 
-    fun send(text: String, onResult: (String?, String?) -> Unit) {
+    fun send(
+        text: String,
+        memoryContext: String = "",
+        onResult: (String?, String?) -> Unit
+    ) {
+        if (busy) {
+            main.post { onResult(null, "مغز آفلاین هنوز در حال آماده‌سازی است.") }
+            return
+        }
         executor.execute {
             val activeConversation = conversation
             if (activeConversation == null) {
@@ -157,9 +188,16 @@ object LocalBrain {
                 return@execute
             }
             try {
+                val prompt = if (memoryContext.isBlank()) text else """
+                    اطلاعات ذخیره‌شده‌ای که فقط برای پاسخ به این گفت‌وگو در اختیار داری:
+                    $memoryContext
+
+                    درخواست فعلی کاربر:
+                    $text
+                """.trimIndent()
                 val answer = StringBuilder()
                 runBlocking {
-                    activeConversation.sendMessageAsync(text).collect { chunk ->
+                    activeConversation.sendMessageAsync(prompt).collect { chunk ->
                         answer.append(chunk.toString())
                     }
                 }
@@ -182,10 +220,12 @@ object LocalBrain {
         val freeStorage = StatFs(context.filesDir.absolutePath).availableBytes
 
         val gemmaFits = totalRam >= gemma.minimumRamBytes &&
+            memory.availMem >= gemma.minimumAvailableRamBytes &&
             freeStorage >= gemma.expectedBytes + 450_000_000L
         if (gemmaFits) return gemma to null
 
         val qwenFits = totalRam >= qwen.minimumRamBytes &&
+            memory.availMem >= qwen.minimumAvailableRamBytes &&
             freeStorage >= qwen.expectedBytes + 200_000_000L
         if (qwenFits) return qwen to null
 
