@@ -346,7 +346,7 @@ class WakeService : Service() {
         }
 
         if (!isNetworkAvailable()) {
-            LocalBrain.send(text) { answer, localError ->
+            LocalBrain.send(text, store.offlineContext()) { answer, localError ->
                 thinking = false
                 speak(answer ?: localError ?: "مغز آفلاین هنوز آماده نیست.")
             }
@@ -362,7 +362,7 @@ class WakeService : Service() {
                 val reply = withContext(Dispatchers.IO) { Brain.ask(key, model, sys, h) }
                 handleReply(reply)
             } catch (e: Exception) {
-                LocalBrain.send(text) { localAnswer, localError ->
+                LocalBrain.send(text, store.offlineContext()) { localAnswer, localError ->
                     thinking = false
                     speak(localAnswer ?: localError ?: "موتور آنلاین و مغز آفلاین در دسترس نیستند.")
                 }
