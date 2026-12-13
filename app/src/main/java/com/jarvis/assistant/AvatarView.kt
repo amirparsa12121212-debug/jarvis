@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.view.View
 import kotlin.random.Random
 
@@ -61,8 +62,7 @@ class AvatarView(context: Context) : View(context) {
         val bmpToDraw = if (showOpen) faceOpen ?: faceClosed else faceClosed ?: faceOpen
 
         bmpToDraw?.let { bmp ->
-            val scaled = Bitmap.createScaledBitmap(bmp, width, height, true)
-            canvas.drawBitmap(scaled, 0f, 0f, paint)
+            canvas.drawBitmap(bmp, null, RectF(0f, 0f, w, h), paint)
         }
 
         // افکت نوری دور عکس وقتی صحبت می‌کنه
