@@ -84,20 +84,7 @@ fun AvatarBox(mode: Mode = Mode.IDLE) {
         ),
         label = "robot_bob"
     )
-    val mouth by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (mode == Mode.SPEAKING) 135 else 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "robot_lips"
-    )
-    val imageId = if (mode == Mode.SPEAKING && mouth > 0.48f) {
-        R.drawable.jarvis_face
-    } else {
-        R.drawable.jarvis_face_closed
-    }
+    val imageId = R.drawable.jarvis_robot
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {

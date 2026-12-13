@@ -21,14 +21,11 @@ class AvatarView(context: Context) : View(context) {
     init {
         try {
             // لود کردن عکس‌ها با استفاده از متد مطمئن
-            val openId = resources.getIdentifier("jarvis_face", "drawable", context.packageName)
-            if (openId != 0) {
-                faceOpen = BitmapFactory.decodeResource(resources, openId)
-            }
-            
-            val closedId = resources.getIdentifier("jarvis_face_closed", "drawable", context.packageName)
-            if (closedId != 0) {
-                faceClosed = BitmapFactory.decodeResource(resources, closedId)
+            val robotId = resources.getIdentifier("jarvis_robot", "drawable", context.packageName)
+            if (robotId != 0) {
+                val robot = BitmapFactory.decodeResource(resources, robotId)
+                faceOpen = robot
+                faceClosed = robot
             }
         } catch (e: Exception) {
             e.printStackTrace()
