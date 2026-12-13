@@ -45,13 +45,15 @@ class WakeService : Service() {
     private var paused = false
     private var conversationActive = false
     private var pendingConfirm: Pending? = null
-    private val conversationEnd = Runnable {
-        if (speaking || thinking) {
-            main.postDelayed(conversationEnd, 5000)
-        } else {
-            conversationActive = false
-            avatarWanted = false
-            hideAvatar()
+    private val conversationEnd = object : Runnable {
+        override fun run() {
+            if (speaking || thinking) {
+                main.postDelayed(this, 5000)
+            } else {
+                conversationActive = false
+                avatarWanted = false
+                hideAvatar()
+            }
         }
     }
     private var avatar: AvatarView? = null
