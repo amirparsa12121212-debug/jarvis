@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,9 +69,28 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(i: Intent?) {
+        if (i?.hasExtra("jarvis_full_screen") == true) {
+            val enabled = i.getBooleanExtra("jarvis_full_screen", false)
+            vm.setFullScreen(enabled)
+            applyImmersiveMode(enabled)
+            i.removeExtra("jarvis_full_screen")
+        }
         if (i?.getBooleanExtra("listen", false) == true) {
             i.removeExtra("listen")
             vm.startListening()
+        }
+    }
+
+    private fun applyImmersiveMode(enabled: Boolean) {
+        window.decorView.systemUiVisibility = if (enabled) {
+            (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+        } else {
+            View.SYSTEM_UI_FLAG_VISIBLE
         }
     }
 
