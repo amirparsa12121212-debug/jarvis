@@ -345,6 +345,29 @@ fun SettingsDialog(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: (
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("صدای جارویس"); Spacer(Modifier.weight(1f)); Switch(voiceOn, { voiceOn = it })
                 }
+                Divider()
+                Text("مغز هوش مصنوعی آفلاین", color = Cyan)
+                Text(vm.offlineBrain.title, color = Soft, fontSize = 13.sp)
+                if (vm.offlineBrain.downloading) {
+                    LinearProgressIndicator(
+                        progress = vm.offlineBrain.progress / 100f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("${vm.offlineBrain.progress}٪", color = Cyan, fontSize = 12.sp)
+                }
+                vm.offlineBrain.error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp) }
+                Button(
+                    onClick = { vm.downloadOfflineBrain() },
+                    enabled = vm.offlineBrain.canDownload && !vm.offlineBrain.downloading && !vm.offlineBrain.ready,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (vm.offlineBrain.ready) "مغز آفلاین آماده است" else "دانلود و فعال‌سازی مغز آفلاین")
+                }
+                Text(
+                    "مدل متناسب با RAM و فضای خالی گوشی به‌صورت خودکار انتخاب می‌شود؛ حجم دانلود ممکن است حدود ۰٫۶ تا ۲٫۶ گیگابایت باشد.",
+                    color = Soft.copy(alpha = 0.65f),
+                    fontSize = 11.sp
+                )
                 Button(onClick = onToggleFloating) { Text(if (floatingOn) "خاموش کردن دکمه شناور" else "روشن کردن دکمه شناور") }
                 TextButton(onClick = { vm.clearMemory() }) { Text("پاک کردن حافظه مکالمات") }
             }
