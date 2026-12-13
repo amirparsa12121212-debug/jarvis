@@ -79,6 +79,22 @@ class Memory(ctx: Context) {
         return value.split("\n").filter { it.isNotBlank() }
     }
 
+    fun offlineContext(): String {
+        val savedFacts = facts().takeLast(20)
+        val savedNotes = notes().takeLast(8)
+        return buildString {
+            if (savedFacts.isNotEmpty()) {
+                append("اطلاعاتی که کاربر خواسته به خاطر بسپارم: ")
+                append(savedFacts.joinToString("؛ "))
+                append("\\n")
+            }
+            if (savedNotes.isNotEmpty()) {
+                append("یادداشت‌های اخیر کاربر: ")
+                append(savedNotes.joinToString("؛ "))
+            }
+        }.trim()
+    }
+
     fun clear() {
         prefs.edit().clear().apply()
     }
