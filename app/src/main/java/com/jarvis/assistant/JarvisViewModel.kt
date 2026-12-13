@@ -37,6 +37,16 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     val pending = MutableStateFlow<Pending?>(null)
     val isFullScreen = MutableStateFlow(false)
     private val localCommands = LocalCommandRouter(app)
+    var offlineBrain by mutableStateOf(LocalBrain.snapshot())
+        private set
+
+    init {
+        LocalBrain.prepare(app) { offlineBrain = it }
+    }
+
+    fun downloadOfflineBrain() {
+        LocalBrain.downloadAndLoad(getApplication()) { offlineBrain = it }
+    }
 
     // برای دیالوگ پرسیدن اسم بعد از عکس گرفتن
     var askFaceName by mutableStateOf(false)
@@ -114,7 +124,11 @@ $facts
         }
 
         if (!hasNetwork()) {
-            say("این درخواست به مدل زبانی محلی نیاز دارد. فعلاً فرمان‌های آفلاین و اطلاعات ذخیره‌شده را می‌توانم انجام بدهم.")
+            mode.value = Mode.THINKING
+            LocalBrain.send(cleanText) { answer, localError ->
+                if (!answer.isNullOrBlank()) say(answer)
+                else say(localError ?: "مغز آفلاین هنوز آماده نیست.")
+            }
             return
         }
 
@@ -126,9 +140,13 @@ $facts
                 val reply = withContext(Dispatchers.IO) { Brain.ask(apiKey, model, sys, h) }
                 handle(reply)
             } catch (e: Exception) {
-                mode.value = Mode.IDLE
-                error.value = e.message ?: "خطای ناشناخته"
-                say("ارتباط با موتور هوشمند برقرار نشد. دوباره تلاش کن.")
+                LocalBrain.send(cleanText) { localAnswer, localError ->
+                    if (!localAnswer.isNullOrBlank()) say(localAnswer)
+                    else {
+                        error.value = localError ?: (e.message ?: "خطای ناشناخته")
+                        say("موتور آنلاین در دسترس نیست و مغز آفلاین هم آماده پاسخ‌گویی نیست.")
+                    }
+                }
             }
         }
     }
