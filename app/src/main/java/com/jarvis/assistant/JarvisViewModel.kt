@@ -77,7 +77,7 @@ $facts
 
     private fun buildHistory(): org.json.JSONArray {
         val historyArray = org.json.JSONArray()
-        val recentMessages = messages.value.takeLast(30).dropWhile { it.role != "user" }
+        val recentMessages = messages.value.takeLast(12).dropWhile { it.role != "user" }
         for (msg in recentMessages) {
             historyArray.put(org.json.JSONObject().put("role", msg.role).put("content", msg.text))
         }
