@@ -37,10 +37,10 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.cos
 import kotlin.math.sin
 
-val Cyan = Color(0xFF00E5FF)
+val Cyan = Color(0xFF00E676)
 val Bg = Color(0xFF02070D)
-val Panel = Color(0xFF0A1822)
-val Soft = Color(0xFFCFF8FF)
+val Panel = Color(0xFF08251B)
+val Soft = Color(0xFFD8FFE8)
 
 object AppControl {
     var shutdown: (() -> Unit)? = null
@@ -111,7 +111,7 @@ fun AvatarBox(mode: Mode = Mode.IDLE) {
             brush = Brush.radialGradient(
                 colors = listOf(
                     Cyan.copy(alpha = glowAlpha * pulse),
-                    Color(0xFF7048FF).copy(alpha = 0.13f),
+                    Color(0xFF00A86B).copy(alpha = 0.13f),
                     Color.Transparent
                 ),
                 center = c,
@@ -131,7 +131,7 @@ fun AvatarBox(mode: Mode = Mode.IDLE) {
         }
         rotate(-rotation * 0.17f, c) {
             drawOval(
-                color = Color(0xFFAC8BFF).copy(alpha = 0.30f),
+                color = Color(0xFF9CFFB5).copy(alpha = 0.30f),
                 topLeft = Offset(c.x - radius * 1.08f, c.y - radius * 0.52f),
                 size = Size(radius * 2.16f, radius * 1.04f),
                 style = Stroke(width = 1.dp.toPx())
@@ -156,7 +156,7 @@ fun AvatarBox(mode: Mode = Mode.IDLE) {
                 val dotSize = (0.9f + depth * 2.2f) *
                     if (mode == Mode.SPEAKING) 1.18f else 1f
                 val dotColor = if ((latStep + lonStep) % 6 == 0) {
-                    Color(0xFFB99CFF)
+                    Color(0xFFB7FFC8)
                 } else {
                     Cyan
                 }
@@ -182,11 +182,43 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
     val msgs by vm.messages.collectAsState()
     val mode by vm.mode.collectAsState()
     val err by vm.error.collectAsState()
+    val fullScreen by vm.isFullScreen.collectAsState()
     val pending by vm.pending.collectAsState()
     var input by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) listState.animateScrollToItem(msgs.size - 1) }
+    if (fullScreen) {
+        Box(Modifier.fillMaxSize().background(Bg)) {
+            AvatarBox(mode)
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("J.A.R.V.I.S", color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 23.sp)
+                Text("ADVANCED OFFLINE ASSISTANT", color = Cyan.copy(alpha = 0.65f), fontSize = 10.sp)
+            }
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    when (mode) {
+                        Mode.IDLE -> "آماده‌ام، فرمان بده"
+                        Mode.LISTENING -> "در حال گوش دادن…"
+                        Mode.THINKING -> "در حال پردازش…"
+                        Mode.SPEAKING -> "در حال صحبت…"
+                    },
+                    color = Cyan, fontSize = 15.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(onClick = { vm.setFullScreen(false) }) {
+                    Text("کوچک شو", color = Cyan)
+                }
+            }
+        }
+        return
+    }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
