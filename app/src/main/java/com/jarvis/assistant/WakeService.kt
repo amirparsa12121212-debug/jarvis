@@ -340,8 +340,10 @@ class WakeService : Service() {
         }
 
         if (!isNetworkAvailable()) {
-            thinking = false
-            speak("این درخواست به مدل زبانی محلی نیاز دارد. فعلاً می‌توانم فرمان‌های آفلاین و اطلاعات ذخیره‌شده را انجام بدهم.")
+            LocalBrain.send(text) { answer, localError ->
+                thinking = false
+                speak(answer ?: localError ?: "مغز آفلاین هنوز آماده نیست.")
+            }
             return
         }
 
@@ -354,8 +356,10 @@ class WakeService : Service() {
                 val reply = withContext(Dispatchers.IO) { Brain.ask(key, model, sys, h) }
                 handleReply(reply)
             } catch (e: Exception) {
-                thinking = false
-                speak("ارتباط با موتور هوشمند برقرار نشد. " + (e.message ?: "").take(60))
+                LocalBrain.send(text) { localAnswer, localError ->
+                    thinking = false
+                    speak(localAnswer ?: localError ?: "موتور آنلاین و مغز آفلاین در دسترس نیستند.")
+                }
             }
         }
     }
