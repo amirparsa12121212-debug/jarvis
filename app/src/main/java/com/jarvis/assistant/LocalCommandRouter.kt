@@ -27,8 +27,10 @@ class LocalCommandRouter(
         var text = normalize(rawText)
         if (text.isBlank()) return null
 
-        text = text.removePrefix("هی جارویس ").removePrefix("جارویس ").trim()
-        if (text == "جارویس" || text == "هی جارویس") {
+        val wakePrefix = Regex("^(?:هی\\s+جارویس|جارویس)(?:\\s+|[،,:؛-]+)?")
+        val hasWakePrefix = wakePrefix.containsMatchIn(text)
+        if (hasWakePrefix) text = text.replaceFirst(wakePrefix, "").trim()
+        if (hasWakePrefix && text.isBlank()) {
             return LocalCommandResult("بفرمایید، گوش می‌دهم.")
         }
 
