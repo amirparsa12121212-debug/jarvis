@@ -106,7 +106,7 @@ fun AvatarBox(mode: Mode = Mode.IDLE) {
             contentDescription = "ربات جارویس",
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .fillMaxSize(0.82f)
+                .size(248.dp)
                 .graphicsLayer {
                     scaleX = pulse
                     scaleY = pulse
@@ -169,49 +169,123 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("J.A.R.V.I.S", color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 20.sp)
+    Column(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF07151B), Bg, Color(0xFF020509)))
+        )
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("J.A.R.V.I.S", color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 22.sp)
+                Text("PERSONAL AI ASSISTANT", color = Soft.copy(alpha = 0.48f), fontSize = 9.sp, letterSpacing = 2.sp)
+            }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { showSettings = true }) { Text("⚙ تنظیمات") }
-            TextButton(onClick = { AppControl.shutdown?.invoke() }) { Text("⏻ خاموش", color = Color(0xFFFF8A80)) }
+            TextButton(onClick = { showSettings = true }) { Text("تنظیمات", color = Cyan) }
+            TextButton(onClick = { AppControl.shutdown?.invoke() }) { Text("خاموش", color = Color(0xFFFF8A80)) }
         }
         Box(
-            Modifier.fillMaxWidth().height(280.dp).clickable { vm.toggleListening() },
+            Modifier.fillMaxWidth().height(310.dp).padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0xFF103A35), Color(0xFF07151B), Color(0xFF03090D))
+                    )
+                )
+                .clickable { vm.toggleListening() },
             contentAlignment = Alignment.Center
-        ) { AvatarBox(mode) }
-        Text(
-            if (err.isNotEmpty()) err else when (mode) {
-                Mode.IDLE -> "برای صحبت روی تصویر لمس کن"
-                Mode.LISTENING -> "در حال گوش دادن…"
-                Mode.THINKING -> "در حال پردازش…"
-                Mode.SPEAKING -> "در حال صحبت…"
-            },
-            color = if (err.isNotEmpty()) Color(0xFFFF8A80) else Cyan.copy(alpha = 0.8f),
-            fontFamily = FontFamily.Monospace, fontSize = 13.sp,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(8.dp)
-        )
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(
+                    color = Cyan.copy(alpha = 0.12f),
+                    radius = size.minDimension * 0.43f,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                drawCircle(
+                    color = Cyan.copy(alpha = 0.07f),
+                    radius = size.minDimension * 0.49f,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+            AvatarBox(mode)
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF0A1B20),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (err.isNotEmpty()) Color(0xFF9B4242) else Cyan.copy(alpha = 0.22f))
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(if (err.isNotEmpty()) Color(0xFFFF7777) else Cyan))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    if (err.isNotEmpty()) err else when (mode) {
+                        Mode.IDLE -> "آماده‌ام؛ برای شروع صحبت لمس کن"
+                        Mode.LISTENING -> "در حال گوش دادن…"
+                        Mode.THINKING -> "در حال پردازش درخواست…"
+                        Mode.SPEAKING -> "در حال پاسخ‌گویی…"
+                    },
+                    color = if (err.isNotEmpty()) Color(0xFFFFA0A0) else Soft,
+                    fontSize = 12.sp
+                )
+            }
+        }
         LazyColumn(
-            Modifier.weight(1f).padding(horizontal = 12.dp), state = listState,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) { items(msgs) { Bubble(it) } }
-        
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
-                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("به جارویس بگو…") }, singleLine = true
-            )
-            Button(onClick = { 
-                val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-                if (intent.resolveActivity(context.packageManager) != null) {
-                    cameraLauncher.launch(null)
-                } else {
-                    vm.error.value = "دوربین در دسترس نیست"
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp),
+            state = listState,
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (msgs.isEmpty()) {
+                item {
+                    Text(
+                        "گفت‌وگوهای شما با جارویس اینجا نمایش داده می‌شوند.",
+                        color = Soft.copy(alpha = 0.38f),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 18.dp)
+                    )
                 }
-            }) { Text("📷") }
-            
-            Button(onClick = { vm.send(input); input = "" }) { Text("➤") }
-            Button(onClick = { vm.toggleListening() }) { Text("🎤") }
+            }
+            items(msgs) { Bubble(it) }
+        }
+
+        Surface(color = Color(0xFF071116), tonalElevation = 8.dp) {
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = input, onValueChange = { input = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("پیامت را بنویس…", fontSize = 13.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp)
+                )
+                Button(
+                    onClick = {
+                        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                        if (intent.resolveActivity(context.packageManager) != null) cameraLauncher.launch(null)
+                        else vm.error.value = "دوربین در دسترس نیست"
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 14.dp)
+                ) { Text("عکس", fontSize = 12.sp) }
+                Button(
+                    onClick = { if (input.isNotBlank()) { vm.send(input); input = "" } },
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+                ) { Text("ارسال", fontSize = 12.sp) }
+                Button(
+                    onClick = { vm.toggleListening() },
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 14.dp)
+                ) { Text("صدا", fontSize = 12.sp) }
+            }
         }
     }
 
