@@ -19,10 +19,21 @@ class Actions(private val ctx: Context) {
 
     fun openApp(name: String, alt: String = ""): Pair<Boolean, String> {
         val pm = ctx.packageManager
-        val packages = pm.getInstalledApplications(0)
         val requested = name.trim().lowercase(Locale.ROOT)
+        if (requested == "روبیکا" || requested == "rubika") {
+            val rubikaIntent = pm.getLaunchIntentForPackage("app.rbmain.a")
+            if (rubikaIntent != null) {
+                return try {
+                    rubikaIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(rubikaIntent)
+                    true to "روبیکا باز شد."
+                } catch (_: Exception) {
+                    false to "روبیکا نصب است، اما باز کردن آن ممکن نشد."
+                }
+            }
+        }
+        val packages = pm.getInstalledApplications(0)
         val aliases = when (requested) {
-            "روبیکا" -> listOf("روبیکا", "rubika")
             "یوتیوب" -> listOf("یوتیوب", "youtube")
             "واتساپ" -> listOf("واتساپ", "whatsapp")
             "تلگرام" -> listOf("تلگرام", "telegram")
@@ -34,16 +45,17 @@ class Actions(private val ctx: Context) {
         }
         val target = labeledApps.firstOrNull { (_, label) -> aliases.any { label == it } }?.first
             ?: labeledApps.firstOrNull { (_, label) -> aliases.any { alias -> alias.isNotBlank() && label.contains(alias) } }?.first
-        return if (target != null) {
-            val intent = pm.getLaunchIntentForPackage(target.packageName)
-            if (intent != null) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ctx.startActivity(intent)
-                true to "برنامه ${pm.getApplicationLabel(target)} باز شد."
-            } else false to "برنامه پیدا شد ولی قابل باز شدن نیست."
-        } else false to "برنامه‌ای با این اسم پیدا نکردم."
+            ?: return false to "برنامه «$name» روی گوشی پیدا نشد."
+        val intent = pm.getLaunchIntentForPackage(target.packageName)
+            ?: return false to "برنامه پیدا شد ولی امکان باز کردن آن وجود ندارد."
+        return try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+            true to "برنامه ${pm.getApplicationLabel(target)} باز شد."
+        } catch (_: Exception) {
+            false to "باز کردن برنامه ممکن نشد."
+        }
     }
-
     fun setAlarm(hour: Int, minute: Int, label: String = ""): Pair<Boolean, String> {
         return try {
             val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {

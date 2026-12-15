@@ -84,27 +84,9 @@ fun AvatarBox(mode: Mode = Mode.IDLE) {
         ),
         label = "robot_bob"
     )
-    val imageId = R.drawable.jarvis_robot
-
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val radius = size.minDimension * 0.39f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Cyan.copy(alpha = if (mode == Mode.SPEAKING) 0.28f else 0.18f),
-                        Color(0xFF00A86B).copy(alpha = 0.10f),
-                        Color.Transparent
-                    ),
-                    radius = radius * 1.8f
-                ),
-                radius = radius * 1.8f
-            )
-        }
-        Image(
-            painter = painterResource(imageId),
-            contentDescription = "ربات جارویس",
-            contentScale = ContentScale.Fit,
+        ArcReactor(
+            mode = mode,
             modifier = Modifier
                 .size(248.dp)
                 .graphicsLayer {

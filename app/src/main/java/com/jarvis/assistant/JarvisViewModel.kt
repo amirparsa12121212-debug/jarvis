@@ -123,53 +123,23 @@ $facts
             return
         }
 
-        if (!hasNetwork()) {
-            mode.value = Mode.THINKING
-            LocalBrain.send(cleanText, store.offlineContext()) { answer, localError ->
-                if (!answer.isNullOrBlank()) say(answer)
-                else say(localError ?: "مغز آفلاین هنوز آماده نیست.")
-            }
-            return
-        }
-
+        // حالت قطعی آفلاین: برای مکالمه هیچ درخواست اینترنتی ارسال نمی‌شود.
         mode.value = Mode.THINKING
-        viewModelScope.launch {
-            try {
-                val sys = system()
-                val h = buildHistory()
-                val reply = withContext(Dispatchers.IO) { Brain.ask(apiKey, model, sys, h) }
-                handle(reply)
-            } catch (e: Exception) {
-                LocalBrain.send(cleanText, store.offlineContext()) { localAnswer, localError ->
-                    if (!localAnswer.isNullOrBlank()) say(localAnswer)
-                    else {
-                        error.value = localError ?: (e.message ?: "خطای ناشناخته")
-                        say("موتور آنلاین در دسترس نیست و مغز آفلاین هم آماده پاسخ‌گویی نیست.")
-                    }
-                }
+        LocalBrain.send(cleanText, store.offlineContext()) { answer, localError ->
+            if (!answer.isNullOrBlank()) {
+                say(answer)
+            } else {
+                val message = localError ?: "مغز آفلاین هنوز آماده نیست."
+                error.value = message
+                say(message)
             }
         }
     }
 
     // وقتی کاربر عکس می‌گیره، این تابع صدا زده میشه
     fun sendImage(base64Image: String) {
-        viewModelScope.launch {
-            // اول از هوش مصنوعی می‌پرسیم این کیه
-            mode.value = Mode.THINKING
-            try {
-                val sys = system()
-                val h = buildHistory()
-                val reply = withContext(Dispatchers.IO) { Brain.ask(apiKey, model, sys, h, base64Image) }
-                handle(reply)
-                
-                // سوال از کاربر برای ذخیره چهره
-                currentFaceBase64 = base64Image
-                askFaceName = true 
-            } catch (e: Exception) {
-                mode.value = Mode.IDLE
-                error.value = e.message ?: "خطا در تحلیل تصویر"
-            }
-        }
+        mode.value = Mode.IDLE
+        say("تحلیل تصویر در حالت کاملاً آفلاین هنوز فعال نیست؛ برای حفظ حریم خصوصی، تصویر را به اینترنت نمی‌فرستم.")
     }
 
     // ذخیره کردن چهره با اسم (دیتابیس)
