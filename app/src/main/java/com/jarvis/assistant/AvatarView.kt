@@ -19,6 +19,8 @@ class AvatarView(context: Context) : View(context) {
     private var rotation = 0f
 
     init {
+        glow.style = Paint.Style.STROKE
+        glow.strokeWidth = 22f
         glow.color = android.graphics.Color.rgb(0, 230, 118)
         glow.setShadowLayer(22f, 0f, 0f, android.graphics.Color.rgb(0, 229, 255))
         setLayerType(LAYER_TYPE_SOFTWARE, glow)

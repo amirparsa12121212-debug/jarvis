@@ -8,7 +8,6 @@ import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.media.AudioManager
-import android.net.ConnectivityManager
 import android.os.*
 import android.provider.Settings
 import android.speech.*
@@ -43,6 +42,7 @@ class WakeService : Service() {
     private var speaking = false
     private var thinking = false
     private var paused = false
+    private var offlineSpeechUnavailable = false
     private var conversationActive = false
     private var pendingConfirm: Pending? = null
     private val conversationEnd = object : Runnable {
@@ -137,6 +137,14 @@ class WakeService : Service() {
     private fun setupVoice() {
         val t = tts ?: return
         val loc = Locale.forLanguageTag(prefs.getString("lang", "fa-IR") ?: "fa-IR")
+        val offlineVoice = t.voices?.firstOrNull {
+            it.locale.language == loc.language && !it.isNetworkConnectionRequired
+        }
+        if (offlineVoice == null) {
+            ttsOk = false
+            return
+        }
+        t.voice = offlineVoice
         val r = t.setLanguage(loc)
         ttsOk = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
         
@@ -191,21 +199,41 @@ class WakeService : Service() {
     }
 
     private fun startRec() {
-        if (paused || speaking || thinking) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) return
-        runCatching { rec?.destroy() }
-        setMute(true)
-        val r = SpeechRecognizer.createSpeechRecognizer(this)
-        rec = r
-        r.setRecognitionListener(listener)
-        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, prefs.getString("lang", "fa-IR") ?: "fa-IR")
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        if (paused || speaking || thinking || offlineSpeechUnavailable) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        ) {
+            offlineSpeechUnavailable = true
+            updateStatusNotification("تشخیص گفتار آفلاین فارسی روی این گوشی در دسترس نیست")
+            return
         }
-        r.startListening(i)
+        try {
+            runCatching { rec?.destroy() }
+            setMute(true)
+            val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            rec = r
+            r.setRecognitionListener(listener)
+            val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, prefs.getString("lang", "fa-IR") ?: "fa-IR")
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            r.startListening(i)
+        } catch (_: Exception) {
+            offlineSpeechUnavailable = true
+            updateStatusNotification("شروع تشخیص گفتار آفلاین ناموفق بود")
+        }
+    }
+
+    private fun updateStatusNotification(message: String) {
+        val notification = Notification.Builder(this, "jarvis_wake")
+            .setContentTitle("جارویس")
+            .setContentText(message)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(2, notification)
     }
 
     private val listener = object : RecognitionListener {
@@ -218,7 +246,13 @@ class WakeService : Service() {
         override fun onEvent(t: Int, b: Bundle?) {}
         override fun onError(e: Int) {
             if (e == 9) { stopSelf(); return }
-            restartSoon(if (e == 8) 1000 else 250)
+            if (e == 12 || e == 13) {
+                offlineSpeechUnavailable = true
+                stopRec()
+                updateStatusNotification("مدل تشخیص گفتار آفلاین برای زبان فارسی نصب یا پشتیبانی نمی‌شود")
+                return
+            }
+            restartSoon(if (e == 8) 1000 else 700)
         }
         override fun onResults(b: Bundle?) {
             val list = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
@@ -345,36 +379,12 @@ class WakeService : Service() {
             return
         }
 
-        if (!isNetworkAvailable()) {
-            LocalBrain.send(text, store.offlineContext()) { answer, localError ->
-                thinking = false
-                speak(answer ?: localError ?: "مغز آفلاین هنوز آماده نیست.")
-            }
-            return
-        }
-
-        scope.launch {
-            try {
-                val h = getHistoryJson()
-                val key = prefs.getString("key", "") ?: ""
-                val model = prefs.getString("model", "openai/gpt-4o") ?: "openai/gpt-4o"
-                val sys = system()
-                val reply = withContext(Dispatchers.IO) { Brain.ask(key, model, sys, h) }
-                handleReply(reply)
-            } catch (e: Exception) {
-                LocalBrain.send(text, store.offlineContext()) { localAnswer, localError ->
-                    thinking = false
-                    speak(localAnswer ?: localError ?: "موتور آنلاین و مغز آفلاین در دسترس نیستند.")
-                }
-            }
+        LocalBrain.send(text, store.offlineContext()) { answer, localError ->
+            thinking = false
+            speak(answer ?: localError ?: "مغز آفلاین هنوز آماده نیست. ابتدا مدل محلی را از تنظیمات آماده کن.")
         }
     }
 
-    private fun isNetworkAvailable(): Boolean {
-        val cm = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-        @Suppress("DEPRECATION")
-        return cm.activeNetworkInfo?.isConnected == true
-    }
 
     private suspend fun handleReply(r: BrainReply) {
         val ok = mutableListOf<String>()
