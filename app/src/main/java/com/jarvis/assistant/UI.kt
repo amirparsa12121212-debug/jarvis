@@ -335,6 +335,9 @@ fun Bubble(m: Msg) {
 
 @Composable
 fun SettingsDialog(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () -> Unit, onDismiss: () -> Unit) {
+    val modelFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.importVoskModel(uri)
+    }
     var key by remember { mutableStateOf(vm.apiKey) }
     var model by remember { mutableStateOf(vm.model) }
     var lang by remember { mutableStateOf(vm.lang) }
@@ -351,6 +354,18 @@ fun SettingsDialog(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: (
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("صدای جارویس"); Spacer(Modifier.weight(1f)); Switch(voiceOn, { voiceOn = it })
                 }
+                Divider()
+                Text("تشخیص گفتار فارسی آفلاین (Vosk)", color = Cyan)
+                Text(vm.voskStatus, color = Soft, fontSize = 12.sp)
+                Button(
+                    onClick = { modelFolderPicker.launch(null) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("انتخاب پوشه مدل فارسی") }
+                Text(
+                    "پوشه vosk-model-small-fa-0.42 را انتخاب کن؛ همان پوشه‌ای که داخلش am، conf و graph قرار دارند. پس از وارد کردن، مدل داخل خود جارویس ذخیره می‌شود.",
+                    color = Soft.copy(alpha = 0.65f),
+                    fontSize = 11.sp
+                )
                 Divider()
                 Text("مغز هوش مصنوعی آفلاین", color = Cyan)
                 Text(vm.offlineBrain.title, color = Soft, fontSize = 13.sp)
