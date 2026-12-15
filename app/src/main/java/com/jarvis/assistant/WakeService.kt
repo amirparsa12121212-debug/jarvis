@@ -202,6 +202,11 @@ class WakeService : Service() {
 
     private fun startRec() {
         if (paused || speaking || thinking || offlineSpeechUnavailable) return
+        if (VoskModelStore.isInstalled(this)) {
+            offlineSpeechUnavailable = true
+            updateStatusNotification("مدل فارسی Vosk آماده است؛ برای صحبت، دکمه میکروفون داخل برنامه را لمس کن")
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             updateStatusNotification("مجوز میکروفون فعال نیست")
             return
