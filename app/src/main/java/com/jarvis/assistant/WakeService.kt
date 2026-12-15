@@ -4,6 +4,8 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.Manifest
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -200,6 +202,10 @@ class WakeService : Service() {
 
     private fun startRec() {
         if (paused || speaking || thinking || offlineSpeechUnavailable) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            updateStatusNotification("مجوز میکروفون فعال نیست")
+            return
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
         ) {
@@ -221,9 +227,13 @@ class WakeService : Service() {
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
             r.startListening(i)
-        } catch (_: Exception) {
+        } catch (e: UnsupportedOperationException) {
             offlineSpeechUnavailable = true
-            updateStatusNotification("شروع تشخیص گفتار آفلاین ناموفق بود")
+            updateStatusNotification("تشخیص گفتار آفلاین روی این گوشی پشتیبانی نمی‌شود")
+        } catch (e: Exception) {
+            stopRec()
+            updateStatusNotification("راه‌اندازی میکروفون ناموفق بود؛ تلاش دوباره انجام می‌شود")
+            restartSoon(1500)
         }
     }
 
@@ -237,7 +247,9 @@ class WakeService : Service() {
     }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(p: Bundle?) {}
+        override fun onReadyForSpeech(p: Bundle?) {
+            updateStatusNotification("میکروفون فعال است؛ برای شروع بگو جارویس")
+        }
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(v: Float) {}
         override fun onBufferReceived(b: ByteArray?) {}
@@ -376,6 +388,13 @@ class WakeService : Service() {
             }
             thinking = false
             speak(local.response)
+            return
+        }
+
+        val knownAnswer = OfflineKnowledge.answer(text)
+        if (knownAnswer != null) {
+            thinking = false
+            speak(knownAnswer)
             return
         }
 

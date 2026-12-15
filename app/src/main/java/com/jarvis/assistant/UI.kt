@@ -47,6 +47,7 @@ val Soft = Color(0xFFD8FFE8)
 
 object AppControl {
     var shutdown: (() -> Unit)? = null
+    var requestMic: (() -> Unit)? = null
 }
 
 @Composable
@@ -104,6 +105,7 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
     val msgs by vm.messages.collectAsState()
     val mode by vm.mode.collectAsState()
     val err by vm.error.collectAsState()
+    val micActive by vm.micActive.collectAsState()
     val fullScreen by vm.isFullScreen.collectAsState()
     val pending by vm.pending.collectAsState()
     var input by remember { mutableStateOf("") }
@@ -127,7 +129,7 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
                 Text(
                     when (mode) {
                         Mode.IDLE -> "آماده‌ام، فرمان بده"
-                        Mode.LISTENING -> "در حال گوش دادن…"
+                        Mode.LISTENING -> if (micActive) "میکروفون فعال است؛ صحبت کن…" else "در حال آماده‌سازی میکروفون…"
                         Mode.THINKING -> "در حال پردازش…"
                         Mode.SPEAKING -> "در حال صحبت…"
                     },
@@ -200,7 +202,15 @@ fun MainScreen(vm: JarvisViewModel, floatingOn: Boolean, onToggleFloating: () ->
             border = androidx.compose.foundation.BorderStroke(1.dp, if (err.isNotEmpty()) Color(0xFF9B4242) else Cyan.copy(alpha = 0.22f))
         ) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(if (err.isNotEmpty()) Color(0xFFFF7777) else Cyan))
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(
+                    when {
+                        err.isNotEmpty() -> Color(0xFFFF7777)
+                        micActive -> Color(0xFF00E676)
+                        mode == Mode.THINKING -> Color(0xFFFFC857)
+                        mode == Mode.SPEAKING -> Color(0xFF40C4FF)
+                        else -> Color(0xFF53636B)
+                    }
+                ))
                 Spacer(Modifier.width(10.dp))
                 Text(
                     if (err.isNotEmpty()) err else when (mode) {

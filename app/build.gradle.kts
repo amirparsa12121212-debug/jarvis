@@ -34,4 +34,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    testImplementation("junit:junit:4.13.2")
 }
