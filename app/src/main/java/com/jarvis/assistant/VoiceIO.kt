@@ -1,15 +1,16 @@
 package com.jarvis.assistant
 
 import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import org.json.JSONObject
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class VoiceIO(
     private val ctx: Context,
@@ -18,9 +19,13 @@ class VoiceIO(
     private val cbError: (String) -> Unit,
     private val cbListening: (Boolean) -> Unit = {}
 ) {
-    private var rec: SpeechRecognizer? = null
+    private var speechService: SpeechService? = null
+    private var recognizer: Recognizer? = null
     private var tts: TextToSpeech? = null
     private var ready = false
+    private val main = Handler(Looper.getMainLooper())
+    private val listening = AtomicBoolean(false)
+    @Volatile private var cancelled = false
 
     init {
         tts = TextToSpeech(ctx) { status ->
@@ -30,67 +35,82 @@ class VoiceIO(
     }
 
     fun listen() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            !SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)
-        ) {
-            cbError("تشخیص گفتار آفلاین روی سرویس گفتار این گوشی در دسترس نیست؛ هیچ سرویس آنلاین جایگزین نمی‌شود.")
+        if (!VoskModelStore.isInstalled(ctx)) {
+            cbError("مدل فارسی Vosk نصب نشده است؛ از تنظیمات پوشه مدل را وارد کن.")
             return
         }
         stopSpeaking()
-        try {
-            rec?.destroy()
-            rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx).apply {
-                setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(p: Bundle?) { cbListening(true) }
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(v: Float) {}
-                    override fun onBufferReceived(b: ByteArray?) {}
-                    override fun onEndOfSpeech() {}
-                    override fun onPartialResults(b: Bundle?) {}
-                    override fun onEvent(t: Int, b: Bundle?) {}
-                    override fun onError(e: Int) {
-                        cbListening(false)
-                        val failed = rec
-                        rec = null
-                        runCatching { failed?.destroy() }
-                        cbError(when (e) {
-                            6, 7 -> "چیزی نشنیدم؛ دوباره امتحان کن."
-                            9 -> "مجوز میکروفون لازم است."
-                            12, 13 -> "مدل آفلاین تشخیص گفتار برای زبان انتخاب‌شده نصب یا پشتیبانی نمی‌شود."
-                            else -> "خطای تشخیص گفتار آفلاین ($e)."
-                        })
+        stopListening()
+        cancelled = false
+        listening.set(true)
+        cbListening(true)
+        Thread {
+            try {
+                val model = VoskModelStore.load(ctx)
+                val rec = Recognizer(model, 16000.0f)
+                val service = SpeechService(rec, 16000.0f)
+                recognizer = rec
+                speechService = service
+                service.startListening(object : RecognitionListener {
+                    override fun onPartialResult(hypothesis: String) = Unit
+                    override fun onResult(hypothesis: String) {
+                        val spoken = parseText(hypothesis)
+                        if (spoken.isNotBlank()) finishWithText(spoken)
                     }
-                    override fun onResults(b: Bundle?) {
-                        cbListening(false)
-                        val completed = rec
-                        rec = null
-                        runCatching { completed?.destroy() }
-                        val spoken = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (spoken.isNullOrBlank()) cbError("صدایی تشخیص داده نشد.")
-                        else cbText(spoken)
+                    override fun onFinalResult(hypothesis: String) {
+                        val spoken = parseText(hypothesis)
+                        if (spoken.isNotBlank()) finishWithText(spoken)
+                        else finishWithError("صدایی تشخیص داده نشد؛ دوباره امتحان کن.")
+                    }
+                    override fun onError(exception: Exception) {
+                        finishWithError("خطای موتور Vosk: ${exception.message ?: "میکروفون در دسترس نیست."}")
+                    }
+                    override fun onTimeout() {
+                        finishWithError("زمان شنیدن تمام شد؛ دوباره امتحان کن.")
                     }
                 })
+            } catch (e: Exception) {
+                finishWithError("راه‌اندازی تشخیص گفتار فارسی ناموفق بود: ${e.message ?: "خطای ناشناخته"}")
             }
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            }
-            rec?.startListening(intent)
-        } catch (e: Exception) {
-            cbError("شروع تشخیص صدای آفلاین ناموفق بود: ${e.message ?: "خطای ناشناخته"}")
-            runCatching { rec?.destroy() }
-            rec = null
+        }.start()
+    }
+
+    private fun parseText(json: String): String =
+        runCatching { JSONObject(json).optString("text").trim() }.getOrDefault("")
+
+    private fun finishWithText(text: String) {
+        if (!listening.compareAndSet(true, false) || cancelled) return
+        main.post {
+            cbListening(false)
+            cleanupRecognition()
+            if (!cancelled) cbText(text)
         }
     }
 
+    private fun finishWithError(message: String) {
+        if (!listening.compareAndSet(true, false) || cancelled) return
+        main.post {
+            cbListening(false)
+            cleanupRecognition()
+            if (!cancelled) cbError(message)
+        }
+    }
+
+    private fun cleanupRecognition() {
+        val service = speechService
+        val rec = recognizer
+        speechService = null
+        recognizer = null
+        runCatching { service?.cancel() }
+        runCatching { service?.shutdown() }
+        runCatching { rec?.close() }
+    }
+
     fun stopListening() {
+        cancelled = true
+        listening.set(false)
         cbListening(false)
-        val active = rec
-        rec = null
-        runCatching { active?.cancel() }
-        runCatching { active?.destroy() }
+        cleanupRecognition()
     }
 
     fun stopSpeaking() {
@@ -146,9 +166,8 @@ class VoiceIO(
     }
 
     fun destroy() {
-        runCatching { rec?.destroy() }
+        stopListening()
         runCatching { tts?.shutdown() }
-        rec = null
         tts = null
         cbListening(false)
         AvatarState.speaking = false
