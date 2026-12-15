@@ -33,6 +33,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     val messages = MutableStateFlow(store.loadHistory())
     val mode = MutableStateFlow(Mode.IDLE)
+    val micActive = MutableStateFlow(false)
     val error = MutableStateFlow("")
     val pending = MutableStateFlow<Pending?>(null)
     val isFullScreen = MutableStateFlow(false)
@@ -48,13 +49,23 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         LocalBrain.downloadAndLoad(getApplication()) { offlineBrain = it }
     }
 
+    private var manualMicSession = false
+
     // برای دیالوگ پرسیدن اسم بعد از عکس گرفتن
     var askFaceName by mutableStateOf(false)
     var currentFaceBase64 by mutableStateOf<String?>(null)
 
-    private val voice = VoiceIO(app, lang,
-        cbText = { send(it) },
-        cbError = { mode.value = Mode.IDLE; error.value = it })
+    private val voice = VoiceIO(
+        app, lang,
+        cbText = { spoken -> micActive.value = false; send(spoken) },
+        cbError = {
+            micActive.value = false
+            mode.value = Mode.IDLE
+            error.value = it
+            releaseManualMic()
+        },
+        cbListening = { active -> micActive.value = active }
+    )
 
     fun saveSettings(key: String, m: String, l: String, v: Boolean) {
         apiKey = key.trim(); model = m.trim(); lang = l.trim(); voiceOn = v
@@ -105,7 +116,10 @@ $facts
     }
 
     fun send(text: String) {
-        if (text.isBlank()) return
+        if (text.isBlank()) {
+            releaseManualMic()
+            return
+        }
         error.value = ""
         val cleanText = text.trim()
         addMsg(Msg("user", cleanText))
@@ -120,6 +134,12 @@ $facts
                 LocalCommandAction.NONE -> Unit
             }
             say(localResult.response)
+            return
+        }
+
+        val knownAnswer = OfflineKnowledge.answer(cleanText)
+        if (knownAnswer != null) {
+            say(knownAnswer)
             return
         }
 
@@ -204,8 +224,26 @@ $facts
         addMsg(Msg("assistant", text))
         if (voiceOn) {
             mode.value = Mode.SPEAKING
-            voice.speak(text) { if (mode.value == Mode.SPEAKING) mode.value = Mode.IDLE }
-        } else mode.value = Mode.IDLE
+            voice.speak(text) {
+                if (mode.value == Mode.SPEAKING) mode.value = Mode.IDLE
+                releaseManualMic()
+            }
+        } else {
+            mode.value = Mode.IDLE
+            releaseManualMic()
+        }
+    }
+
+    private fun releaseManualMic() {
+        if (!manualMicSession) return
+        manualMicSession = false
+        micActive.value = false
+        WakeService.instance?.resume()
+    }
+
+    fun showMicPermissionError() {
+        error.value = "برای استفاده از فرمان صوتی، مجوز میکروفون را در تنظیمات برنامه فعال کن."
+        mode.value = Mode.IDLE
     }
 
     fun confirmPending() {
@@ -222,20 +260,36 @@ $facts
     fun startListening() {
         val granted = getApplication<Application>()
             .checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (!granted) { error.value = "مجوز میکروفون داده نشده"; return }
+        if (!granted) {
+            AppControl.requestMic?.invoke() ?: showMicPermissionError()
+            return
+        }
         error.value = ""
+        manualMicSession = true
+        WakeService.instance?.pause()
         mode.value = Mode.LISTENING
         voice.listen()
     }
 
     fun toggleListening() {
         when (mode.value) {
-            Mode.LISTENING -> { voice.stopListening(); mode.value = Mode.IDLE }
-            Mode.SPEAKING -> { voice.stopSpeaking(); mode.value = Mode.IDLE }
-            Mode.THINKING -> {}
+            Mode.LISTENING -> {
+                voice.stopListening()
+                mode.value = Mode.IDLE
+                releaseManualMic()
+            }
+            Mode.SPEAKING -> {
+                voice.stopSpeaking()
+                mode.value = Mode.IDLE
+                releaseManualMic()
+            }
+            Mode.THINKING -> Unit
             Mode.IDLE -> startListening()
         }
     }
 
-    override fun onCleared() { voice.destroy() }
+    override fun onCleared() {
+        voice.destroy()
+        releaseManualMic()
+    }
 }

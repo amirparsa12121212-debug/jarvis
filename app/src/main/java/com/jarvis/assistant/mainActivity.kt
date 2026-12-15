@@ -31,6 +31,11 @@ class MainActivity : ComponentActivity() {
             startWake()
         }
 
+    private val micPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) vm.startListening() else vm.showMicPermissionError()
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppControl.shutdown = { shutdownAll() }
@@ -39,8 +44,20 @@ class MainActivity : ComponentActivity() {
             Manifest.permission.SEND_SMS, Manifest.permission.READ_CONTACTS
         )
         if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
-        permLauncher.launch(perms.toTypedArray())
+        AppControl.requestMic = {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                vm.startListening()
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
         setContent { JarvisApp(vm, floating) { toggleFloating() } }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            permsDone = true
+            startWake()
+        } else {
+            permLauncher.launch(perms.toTypedArray())
+        }
         handleIntent(intent)
     }
 
@@ -158,6 +175,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         AppControl.shutdown = null
+        AppControl.requestMic = null
         super.onDestroy()
     }
 }

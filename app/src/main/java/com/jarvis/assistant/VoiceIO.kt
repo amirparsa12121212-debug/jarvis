@@ -15,7 +15,8 @@ class VoiceIO(
     private val ctx: Context,
     var lang: String,
     private val cbText: (String) -> Unit,
-    private val cbError: (String) -> Unit
+    private val cbError: (String) -> Unit,
+    private val cbListening: (Boolean) -> Unit = {}
 ) {
     private var rec: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
@@ -40,7 +41,7 @@ class VoiceIO(
             rec?.destroy()
             rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx).apply {
                 setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(p: Bundle?) {}
+                    override fun onReadyForSpeech(p: Bundle?) { cbListening(true) }
                     override fun onBeginningOfSpeech() {}
                     override fun onRmsChanged(v: Float) {}
                     override fun onBufferReceived(b: ByteArray?) {}
@@ -48,6 +49,10 @@ class VoiceIO(
                     override fun onPartialResults(b: Bundle?) {}
                     override fun onEvent(t: Int, b: Bundle?) {}
                     override fun onError(e: Int) {
+                        cbListening(false)
+                        val failed = rec
+                        rec = null
+                        runCatching { failed?.destroy() }
                         cbError(when (e) {
                             6, 7 -> "چیزی نشنیدم؛ دوباره امتحان کن."
                             9 -> "مجوز میکروفون لازم است."
@@ -56,6 +61,10 @@ class VoiceIO(
                         })
                     }
                     override fun onResults(b: Bundle?) {
+                        cbListening(false)
+                        val completed = rec
+                        rec = null
+                        runCatching { completed?.destroy() }
                         val spoken = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                         if (spoken.isNullOrBlank()) cbError("صدایی تشخیص داده نشد.")
                         else cbText(spoken)
@@ -76,7 +85,13 @@ class VoiceIO(
         }
     }
 
-    fun stopListening() { runCatching { rec?.cancel() } }
+    fun stopListening() {
+        cbListening(false)
+        val active = rec
+        rec = null
+        runCatching { active?.cancel() }
+        runCatching { active?.destroy() }
+    }
 
     fun stopSpeaking() {
         runCatching { tts?.stop() }
@@ -135,6 +150,7 @@ class VoiceIO(
         runCatching { tts?.shutdown() }
         rec = null
         tts = null
+        cbListening(false)
         AvatarState.speaking = false
     }
 }
